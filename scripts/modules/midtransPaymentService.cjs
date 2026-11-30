@@ -20,12 +20,17 @@ function setMidtransMockTransportForTest(transport) {
 
 function getMidtransConfig() {
   const serverKey = (process.env.MIDTRANS_SERVER_KEY || '').trim();
+  const clientKey = (process.env.MIDTRANS_CLIENT_KEY || '').trim();
+  const signatureSecretKey = (process.env.MIDTRANS_SIGNATURE_SECRET_KEY || '').trim();
   const env = (process.env.MIDTRANS_ENV || 'sandbox').trim().toLowerCase();
-  const webhookUrl = (process.env.MIDTRANS_WEBHOOK_URL || '').trim();
+  const webhookUrl = (process.env.MIDTRANS_WEBHOOK_URL || process.env.MIDTRANS_PUBLIC_BASE_URL || '').trim();
   const isSandbox = env === 'sandbox';
   const configured = Boolean(mockGatewayTransport || (serverKey && isSandbox));
   return {
     serverKey,
+    clientKeyConfigured: Boolean(clientKey),
+    signatureSecretKey,
+    hasDedicatedSignatureKey: Boolean(signatureSecretKey),
     env,
     isSandbox,
     webhookUrl,
@@ -663,19 +668,26 @@ async function handleMidtransWebhook(req, res, { rawBody, sendJson }) {
   const signatureKey = String(payload.signature_key || '').trim();
 
   const cfg = getMidtransConfig();
-  const verificationKey = cfg.serverKey || (mockGatewayTransport ? mockGatewayTransport.serverKey : '');
-  if (!verificationKey) {
-    sendJson(res, 503, { error: 'MIDTRANS_SERVER_KEY belum dikonfigurasi di backend.' });
+  const candidateKeys = [];
+  if (cfg.signatureSecretKey) candidateKeys.push(cfg.signatureSecretKey);
+  if (cfg.serverKey && !candidateKeys.includes(cfg.serverKey)) candidateKeys.push(cfg.serverKey);
+  if (mockGatewayTransport?.serverKey && !candidateKeys.includes(mockGatewayTransport.serverKey)) {
+    candidateKeys.push(mockGatewayTransport.serverKey);
+  }
+  if (candidateKeys.length === 0) {
+    sendJson(res, 503, { error: 'MIDTRANS_SERVER_KEY / MIDTRANS_SIGNATURE_SECRET_KEY belum dikonfigurasi di backend.' });
     return;
   }
 
-  const validSig = verifyMidtransSignature({
-    orderId,
-    statusCode,
-    grossAmount,
-    signatureKey,
-    serverKey: verificationKey,
-  });
+  const validSig = candidateKeys.some((key) =>
+    verifyMidtransSignature({
+      orderId,
+      statusCode,
+      grossAmount,
+      signatureKey,
+      serverKey: key,
+    })
+  );
   if (!validSig) {
     sendJson(res, 401, { error: 'Signature webhook Midtrans tidak valid.' });
     return;

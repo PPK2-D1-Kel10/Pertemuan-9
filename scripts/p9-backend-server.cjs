@@ -152,6 +152,8 @@ function createP9Server() {
           geminiMode: geminiState.geminiConnected ? 'gemini_live' : 'unavailable',
           midtransConnected: midtransCfg.configured,
           midtransEnv: midtransCfg.env,
+          midtransClientKeyConfigured: midtransCfg.clientKeyConfigured,
+          midtransSignatureKeyConfigured: midtransCfg.hasDedicatedSignatureKey,
           midtransMockMode: midtransCfg.mockActive,
           webhookConfigured: midtransCfg.webhookConfigured,
           uptime: process.uptime(),

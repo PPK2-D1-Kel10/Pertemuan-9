@@ -16,9 +16,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { Redirect, router, usePathname } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { useDemo } from '@/context/DemoContext';
+import { subscribeUserNotifications } from '@/services/notificationService';
 import { ds } from '@/styles/dashboard';
 import { academicTheme } from '@/styles/theme';
-import type { PracticalSession } from '@/types';
+import { getRoleDisplayLabel, type PracticalSession } from '@/types';
 import { SessionStatusBadge } from '@/components/SessionStatusBadge';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -222,9 +223,11 @@ export function AppModal({
 
 export function Header({
   roleInitials,
+  unreadCount = 0,
   onOpenMenu,
 }: {
   roleInitials: string;
+  unreadCount?: number;
   onOpenMenu: () => void;
 }) {
   return (
@@ -248,21 +251,51 @@ export function Header({
             </Text>
           </View>
         </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Buka profil"
-          onPress={() => router.push('/profile')}
-          style={ds.avatar}
-        >
-          <Text style={ds.avatarText}>{roleInitials}</Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Buka notifikasi"
+            onPress={() => router.push('/notifications')}
+            style={[ds.iconButton, { position: 'relative' }]}
+          >
+            <Icon name="notifications-outline" color={academicTheme.icon} />
+            {unreadCount > 0 ? (
+              <View
+                style={{
+                  position: 'absolute',
+                  top: 2,
+                  right: 2,
+                  minWidth: 16,
+                  height: 16,
+                  borderRadius: 999,
+                  backgroundColor: academicTheme.error,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingHorizontal: 3,
+                }}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '700' }}>
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </Text>
+              </View>
+            ) : null}
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Buka profil"
+            onPress={() => router.push('/profile')}
+            style={ds.avatar}
+          >
+            <Text style={ds.avatarText}>{roleInitials}</Text>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
 }
 
-function Sidebar({ visible, close }: { visible: boolean; close: () => void }) {
-  const { user, profile, isAssistant, logout } = useAuth();
+function Sidebar({ visible, close, unreadCount }: { visible: boolean; close: () => void; unreadCount: number }) {
+  const { user, profile, role, isAslab, isAsprak, logout } = useAuth();
   const { state: demoState, dispatch: demoDispatch } = useDemo();
   const pathname = usePathname();
 
@@ -275,28 +308,49 @@ function Sidebar({ visible, close }: { visible: boolean; close: () => void }) {
     return () => window.removeEventListener('keydown', keydown);
   }, [visible, close]);
 
-  const assistant = user ? isAssistant : demoState.role === 'Asisten';
   const displayName =
     profile?.name || user?.displayName || user?.email?.split('@')[0] || demoState.username || 'Pengguna';
-  const displayRole = assistant ? 'Asisten Praktikum' : 'Praktikan';
+  const displayRole = getRoleDisplayLabel(role);
 
-  type NavHref = '/home' | '/schedule' | '/history' | '/leave' | '/classes' | '/profile';
-  const items: { label: string; href: NavHref; icon: IconName }[] = assistant
+  type NavHref =
+    | '/home'
+    | '/schedule'
+    | '/history'
+    | '/leave'
+    | '/labs'
+    | '/distribution'
+    | '/finance'
+    | '/bills'
+    | '/notifications'
+    | '/profile';
+
+  const items: { label: string; href: NavHref; icon: IconName }[] = isAslab
     ? [
         { label: 'Dashboard', href: '/home', icon: 'grid-outline' },
-        { label: 'Kelola Kelas', href: '/classes', icon: 'library-outline' },
-        { label: 'Kelola Sesi & Lokasi', href: '/schedule', icon: 'calendar-outline' },
-        { label: 'Pemeriksaan Izin', href: '/leave', icon: 'document-text-outline' },
-        { label: 'Rekap Kehadiran', href: '/history', icon: 'bar-chart-outline' },
-        { label: 'Profil & Keamanan', href: '/profile', icon: 'person-circle-outline' },
+        { label: 'Laboratorium', href: '/labs', icon: 'flask-outline' },
+        { label: 'Distribusi', href: '/distribution', icon: 'people-outline' },
+        { label: 'Keuangan', href: '/finance', icon: 'wallet-outline' },
+        { label: `Notifikasi${unreadCount ? ` (${unreadCount})` : ''}`, href: '/notifications', icon: 'notifications-outline' },
+        { label: 'Profil', href: '/profile', icon: 'person-circle-outline' },
       ]
-    : [
-        { label: 'Dashboard', href: '/home', icon: 'grid-outline' },
-        { label: 'Jadwal & Presensi', href: '/schedule', icon: 'calendar-outline' },
-        { label: 'Izin Praktikum', href: '/leave', icon: 'document-text-outline' },
-        { label: 'Riwayat Kehadiran', href: '/history', icon: 'bar-chart-outline' },
-        { label: 'Profil & Keamanan', href: '/profile', icon: 'person-circle-outline' },
-      ];
+    : isAsprak
+      ? [
+          { label: 'Beranda', href: '/home', icon: 'grid-outline' },
+          { label: 'Sesi', href: '/schedule', icon: 'calendar-outline' },
+          { label: 'Presensi', href: '/history', icon: 'bar-chart-outline' },
+          { label: 'Izin', href: '/leave', icon: 'document-text-outline' },
+          { label: `Notifikasi${unreadCount ? ` (${unreadCount})` : ''}`, href: '/notifications', icon: 'notifications-outline' },
+          { label: 'Profil', href: '/profile', icon: 'person-circle-outline' },
+        ]
+      : [
+          { label: 'Beranda', href: '/home', icon: 'grid-outline' },
+          { label: 'Jadwal', href: '/schedule', icon: 'calendar-outline' },
+          { label: 'Tagihan', href: '/bills', icon: 'card-outline' },
+          { label: 'Riwayat', href: '/history', icon: 'bar-chart-outline' },
+          { label: 'Izin Praktikum', href: '/leave', icon: 'document-text-outline' },
+          { label: `Notifikasi${unreadCount ? ` (${unreadCount})` : ''}`, href: '/notifications', icon: 'notifications-outline' },
+          { label: 'Profil', href: '/profile', icon: 'person-circle-outline' },
+        ];
 
   const handleLogout = async () => {
     close();
@@ -315,7 +369,7 @@ function Sidebar({ visible, close }: { visible: boolean; close: () => void }) {
         <Pressable accessibilityRole="button" accessibilityLabel="Tutup menu" onPress={close} style={ds.scrim} />
         <SafeAreaView style={ds.drawer}>
           <View style={ds.drawerTop}>
-            <Text style={ds.brandText}>PraktiKu P8</Text>
+            <Text style={ds.brandText}>PraktiKu P9</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Tutup sidebar"
@@ -339,7 +393,7 @@ function Sidebar({ visible, close }: { visible: boolean; close: () => void }) {
           <View style={ds.divider} />
           <ScrollView contentContainerStyle={{ gap: 6 }}>
             {items.map((item) => {
-              const active = pathname === item.href;
+              const active = pathname === item.href || (item.href !== '/home' && pathname.startsWith(item.href));
               return (
                 <Pressable
                   key={item.href}
@@ -370,9 +424,18 @@ export function Screen({
   children,
   requireRole = true,
 }: PropsWithChildren<{ title: string; subtitle?: string; requireRole?: boolean }>) {
-  const { user, isAssistant, loading: authLoading } = useAuth();
+  const { user, isAslab, isAsprak, loading: authLoading } = useAuth();
   const { state: demoState, storageError } = useDemo();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!user) return;
+    const unsub = subscribeUserNotifications(user.uid, (items) => {
+      setUnreadCount(items.filter((n) => !n.isRead).length);
+    });
+    return () => unsub();
+  }, [user]);
 
   const isUserAuthenticated = !!user || !!demoState.username;
 
@@ -388,12 +451,15 @@ export function Screen({
     return <Redirect href="/" />;
   }
 
-  const assistant = user ? isAssistant : demoState.role === 'Asisten';
-  const roleInitials = assistant ? 'AS' : 'PR';
+  const roleInitials = isAslab ? 'AL' : isAsprak ? 'AP' : 'PR';
 
   return (
     <SafeAreaView style={ds.page}>
-      <Header roleInitials={roleInitials} onOpenMenu={() => setMenuOpen(true)} />
+      <Header
+        roleInitials={roleInitials}
+        unreadCount={user ? unreadCount : 0}
+        onOpenMenu={() => setMenuOpen(true)}
+      />
       <ScrollView contentContainerStyle={ds.content}>
         <View style={ds.column}>
           <View>
@@ -410,11 +476,11 @@ export function Screen({
           ) : null}
           {children}
           <Text style={[ds.small, { textAlign: 'center', marginTop: 8 }]}>
-            PraktiKu Pertemuan 8 • Presensi Berbasis Lokasi & Cloud Firestore
+            PraktiKu Pertemuan 9 • Manajemen Lab, Presensi Lokasi & Midtrans Sandbox
           </Text>
         </View>
       </ScrollView>
-      <Sidebar visible={menuOpen} close={() => setMenuOpen(false)} />
+      <Sidebar visible={menuOpen} close={() => setMenuOpen(false)} unreadCount={user ? unreadCount : 0} />
     </SafeAreaView>
   );
 }

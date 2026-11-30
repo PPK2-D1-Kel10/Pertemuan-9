@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "PraktiKu Pertemuan 8",
-    "slug": "praktiku-pertemuan8",
+    "name": "PraktiKu Pertemuan 9",
+    "slug": "praktiku-pertemuan9",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "praktikupertemuan8",
+    "scheme": "praktikupertemuan9",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
@@ -21,7 +21,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.ppk2d1kel10.praktikupertemuan8",
+      "package": "com.ppk2d1kel10.praktikupertemuan9",
       "versionCode": 1,
       "permissions": [
         "ACCESS_COARSE_LOCATION",
@@ -47,7 +47,8 @@
         {
           "locationWhenInUsePermission": "PraktiKu membutuhkan akses lokasi perangkat hanya saat verifikasi presensi praktikum atau pengaturan titik laboratorium."
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -16,7 +16,13 @@ function loadTypeScript(file) {
   loaded.require = (id) => {
     if (id.startsWith('@/')) {
       const targetPath = path.resolve(__dirname, '../src', id.slice(2));
-      const resolved = fs.existsSync(`${targetPath}.ts`) ? `${targetPath}.ts` : `${targetPath}.tsx`;
+      const resolved = fs.existsSync(`${targetPath}.ts`)
+        ? `${targetPath}.ts`
+        : fs.existsSync(`${targetPath}.tsx`)
+        ? `${targetPath}.tsx`
+        : fs.existsSync(path.join(targetPath, 'index.ts'))
+        ? path.join(targetPath, 'index.ts')
+        : path.join(targetPath, 'index.tsx');
       return loadTypeScript(resolved);
     }
     if (id.startsWith('.')) {
@@ -25,6 +31,10 @@ function loadTypeScript(file) {
         ? `${resolvedPath}.ts`
         : fs.existsSync(`${resolvedPath}.tsx`)
         ? `${resolvedPath}.tsx`
+        : fs.existsSync(path.join(resolvedPath, 'index.ts'))
+        ? path.join(resolvedPath, 'index.ts')
+        : fs.existsSync(path.join(resolvedPath, 'index.tsx'))
+        ? path.join(resolvedPath, 'index.tsx')
         : resolvedPath;
       return loadTypeScript(withExt);
     }

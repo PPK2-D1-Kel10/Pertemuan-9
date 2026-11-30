@@ -5,15 +5,16 @@ import { useAuth } from '@/context/AuthContext';
 import { useDemo } from '@/context/DemoContext';
 import { ds } from '@/styles/dashboard';
 import { academicTheme } from '@/styles/theme';
+import { getRoleDisplayLabel } from '@/types';
 
 export default function ProfileScreen() {
-  const { user, profile, isAssistant, logout } = useAuth();
+  const { user, profile, role, isAslab, isAsprak, logout } = useAuth();
   const { dispatch: demoDispatch } = useDemo();
 
   const displayName = profile?.name || user?.displayName || user?.email?.split('@')[0] || 'Pengguna';
   const displayEmail = profile?.email || user?.email || '-';
   const displayUid = user?.uid || '-';
-  const roleLabel = isAssistant ? 'Asisten Praktikum' : 'Praktikan';
+  const roleLabel = getRoleDisplayLabel(role);
 
   const handleLogout = async () => {
     try {
@@ -26,7 +27,7 @@ export default function ProfileScreen() {
   };
 
   return (
-    <Screen title="Profil & Keamanan" subtitle="Informasi akun pengguna dan status otorisasi peran berbasis Cloud Firestore.">
+    <Screen title="Profil & Keamanan" subtitle="Informasi akun pengguna dan otorisasi tiga peran (Aslab, Asprak, Praktikan).">
       <Card>
         <View style={ds.sessionHeader}>
           <View style={ds.loginAvatar}>
@@ -37,13 +38,6 @@ export default function ProfileScreen() {
             <Text style={ds.small}>{displayEmail}</Text>
           </View>
           <StatusBadge status={roleLabel} />
-        </View>
-
-        <View style={ds.wrap}>
-          <View style={ds.row}>
-            <Icon name="shield-checkmark-outline" size={16} />
-            <Text style={ds.small}>Verifikasi Peran Firestore: AKTIF</Text>
-          </View>
         </View>
 
         <View style={ds.divider} />
@@ -60,41 +54,28 @@ export default function ProfileScreen() {
           <View>
             <Text style={ds.loginLabel}>Hak Akses Sistem:</Text>
             <Text style={ds.small}>
-              {isAssistant
-                ? 'Hak Asisten: Mengelola kelas, membuat/membuka/menutup sesi praktikum, memantau rekap peserta, dan menyetujui/menolak pengajuan izin praktikan.'
-                : 'Hak Praktikan: Melihat jadwal praktikum terdaftar, melakukan presensi mandiri saat sesi dibuka, dan mengajukan izin praktikum.'}
+              {isAslab
+                ? 'Hak Aslab: Mengelola mata kuliah & laboratorium, 3 bulk import CSV terpisah, distribusi & perpindahan Praktikan/Asprak, kebijakan radius/grace period/denda, dashboard real-time, dan riwayat keuangan denda.'
+                : isAsprak
+                  ? 'Hak Asprak: Mengelola sesi pada laboratorium yang ditugaskan, membuka/menutup sesi, memantau presensi real-time, memeriksa izin (excused_absence), tanpa mengubah konfigurasi lab atau pembayaran.'
+                  : 'Hak Praktikan: Melihat jadwal, melakukan presensi lokasi, mengajukan izin, memantau tagihan denda & notifikasi, serta membayar melalui Midtrans Sandbox.'}
             </Text>
           </View>
         </View>
       </Card>
 
-      {/* Security & Admin Procedure Panel */}
       <Card>
-        <Text style={ds.cardTitle}>Prosedur Keamanan Otorisasi Peran</Text>
-        <Text style={ds.subtitle}>
-          Tidak ada pintu belakang (backdoor) untuk memilih atau mengubah peran menjadi Asisten dari sisi aplikasi klien. Presensi lokasi juga diverifikasi langsung oleh backend tepercaya.
-        </Text>
-
+        <Text style={ds.cardTitle}>Keamanan Otorisasi Tiga Peran</Text>
         <AlertBanner
           type="info"
           message={
-            'Cara Mengangkat Akun Menjadi Asisten:\n' +
-            '1. Buka Firebase Console > Firestore Database > pertemuan8Data/app/users.\n' +
-            '2. Temukan dokumen dengan ID UID pengguna yang bersangkutan.\n' +
-            '3. Ubah field "role" dari "praktikan" menjadi "asisten".'
+            'Registrasi publik hanya memberikan peran Praktikan. Provisioning peran Aslab atau Asprak dilakukan melalui mekanisme tepercaya pada pertemuan9Data/app/users dan undangan resmi Aslab.'
           }
         />
-
-        <Text style={ds.small}>
-          Perubahan peran oleh Administrator di Firebase Console akan langsung tersinkronisasi secara real-time ke aplikasi tanpa perlu login ulang.
-        </Text>
       </Card>
 
       <Card>
         <Text style={ds.cardTitle}>Keluar Sesi</Text>
-        <Text style={ds.small}>
-          Menghapus sesi login Firebase dari perangkat ini dan menghentikan seluruh subscription data Firestore.
-        </Text>
         <Button label="Keluar dari Akun" variant="danger" onPress={handleLogout} />
       </Card>
     </Screen>

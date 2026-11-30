@@ -100,6 +100,8 @@ export default function LeaveScreen() {
       await submitLeaveRequest({
         sessionId: sessionObj.id,
         classId: sessionObj.classId,
+        courseId: sessionObj.courseId,
+        labId: sessionObj.labId,
         practicumName: sessionObj.practicumName,
         className: sessionObj.className,
         sessionDate: sessionObj.date,
@@ -111,7 +113,7 @@ export default function LeaveScreen() {
 
       setReason('');
       setFeedbackMessage({
-        text: 'Pengajuan izin berhasil dikirim ke asisten praktikum. AI sedang menganalisis alasan secara asinkron.',
+        text: 'Pengajuan izin berhasil dikirim ke Asprak. Izin yang disetujui tercatat sebagai excused_absence tanpa denda keterlambatan; AI hanya membantu klasifikasi.',
         type: 'success',
       });
       setStudentTab('history');
@@ -122,16 +124,23 @@ export default function LeaveScreen() {
     }
   };
 
-  // Process assistant review decision
+  // Process assistant review decision via trusted backend (/api/leaves/review)
   const handleReviewDecision = async () => {
     if (!reviewingItem || !user) return;
     setActionLoading(true);
     try {
-      await reviewLeaveRequest({
-        leaveId: reviewingItem.request.id,
-        assistantUid: user.uid,
-        decision: reviewingItem.decision,
-        notes: reviewNotes.trim(),
+      await reviewLeaveRequest(
+        reviewingItem.request.id,
+        reviewingItem.decision,
+        user.uid,
+        reviewNotes.trim()
+      );
+      setFeedbackMessage({
+        text:
+          reviewingItem.decision === 'approved'
+            ? 'Izin disetujui. Praktikan dicatat sebagai excused_absence tanpa denda keterlambatan.'
+            : 'Pengajuan izin ditolak.',
+        type: 'success',
       });
       setReviewingItem(null);
       setReviewNotes('');

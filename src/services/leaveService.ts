@@ -1,7 +1,6 @@
 import {
   getDoc,
   setDoc,
-  updateDoc,
   query,
   where,
   onSnapshot,
@@ -9,13 +8,41 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth } from '@/config/firebase';
-import { getSprint2Collection, getSprint2Doc } from '@/services/firestorePaths';
+import { classifyLeaveReason, getBackendBaseUrl } from '@/services/aiService';
+import { getP9Collection, getP9Doc } from '@/services/firestorePaths';
 import type { LeaveRequest, LeaveStatus } from '@/types';
-import { classifyLeaveReason } from '@/services/aiService';
+
+function mapLeaveDoc(id: string, d: any): LeaveRequest {
+  return {
+    id,
+    sessionId: d.sessionId || '',
+    classId: d.classId || '',
+    courseId: d.courseId || '',
+    labId: d.labId || '',
+    practicumName: d.practicumName || '',
+    className: d.className || '',
+    sessionDate: d.sessionDate || '',
+    studentUid: d.studentUid || '',
+    studentName: d.studentName || '',
+    studentEmail: d.studentEmail || '',
+    reason: d.reason || '',
+    status: (d.status as LeaveStatus) || 'pending',
+    submittedAt: d.submittedAt?.toDate ? d.submittedAt.toDate().toISOString() : d.submittedAt || '',
+    reviewedAt: d.reviewedAt?.toDate ? d.reviewedAt.toDate().toISOString() : d.reviewedAt,
+    reviewedBy: d.reviewedBy,
+    reviewNotes: d.reviewNotes,
+    aiCategory: d.aiCategory,
+    aiConfidence: typeof d.aiConfidence === 'number' ? d.aiConfidence : undefined,
+    aiStatus: d.aiStatus,
+    aiExplanation: d.aiExplanation,
+  };
+}
 
 export async function submitLeaveRequest(params: {
   sessionId: string;
   classId: string;
+  courseId?: string;
+  labId?: string;
   practicumName: string;
   className: string;
   sessionDate: string;
@@ -24,122 +51,101 @@ export async function submitLeaveRequest(params: {
   studentEmail: string;
   reason: string;
 }): Promise<LeaveRequest> {
-  const {
-    sessionId,
-    classId,
-    practicumName,
-    className,
-    sessionDate,
-    studentUid,
-    studentName,
-    studentEmail,
-    reason,
-  } = params;
-
-  if (!reason.trim()) {
+  if (!params.reason.trim()) {
     throw new Error('Alasan izin wajib diisi.');
   }
 
-  const leaveDocId = `${sessionId}_${studentUid}`;
-  const leaveRef = getSprint2Doc('leaveRequests', leaveDocId);
-  const attendanceRef = getSprint2Doc('attendance', leaveDocId);
+  const leaveDocId = `${params.sessionId}_${params.studentUid}`;
+  const leaveRef = getP9Doc('leaveRequests', leaveDocId);
+  const attendanceRef = getP9Doc('attendance', leaveDocId);
 
-  // 1. Conflict prevention: Check if attendance already exists
   const attendanceSnap = await getDoc(attendanceRef);
   if (attendanceSnap.exists()) {
-    throw new Error('Pengajuan izin ditolak: Anda telah tercatat hadir pada sesi ini.');
+    throw new Error('Pengajuan izin ditolak: Anda sudah memiliki catatan kehadiran pada sesi ini.');
   }
 
-  // 2. Anti-duplicate: Check if leave request already submitted
   const existingLeaveSnap = await getDoc(leaveRef);
   if (existingLeaveSnap.exists()) {
     throw new Error('Anda sudah mengajukan izin untuk sesi praktikum ini.');
   }
 
+  const nowIso = new Date().toISOString();
   const initialRequest: LeaveRequest = {
     id: leaveDocId,
-    sessionId,
-    classId,
-    practicumName,
-    className,
-    sessionDate,
-    studentUid,
-    studentName: studentName.trim(),
-    studentEmail: studentEmail.trim().toLowerCase(),
-    reason: reason.trim(),
+    sessionId: params.sessionId,
+    classId: params.classId,
+    courseId: params.courseId || '',
+    labId: params.labId || '',
+    practicumName: params.practicumName,
+    className: params.className,
+    sessionDate: params.sessionDate,
+    studentUid: params.studentUid,
+    studentName: params.studentName.trim(),
+    studentEmail: params.studentEmail.trim().toLowerCase(),
+    reason: params.reason.trim(),
     status: 'pending',
-    submittedAt: new Date().toISOString(),
+    submittedAt: nowIso,
     aiStatus: 'pending',
   };
 
-  // 3. Save initial pending leave document to Firestore
   await setDoc(leaveRef, {
-    sessionId,
-    classId,
-    practicumName,
-    className,
-    sessionDate,
-    studentUid,
-    studentName: studentName.trim(),
-    studentEmail: studentEmail.trim().toLowerCase(),
-    reason: reason.trim(),
+    sessionId: params.sessionId,
+    classId: params.classId,
+    courseId: params.courseId || '',
+    labId: params.labId || '',
+    practicumName: params.practicumName,
+    className: params.className,
+    sessionDate: params.sessionDate,
+    studentUid: params.studentUid,
+    studentName: params.studentName.trim(),
+    studentEmail: params.studentEmail.trim().toLowerCase(),
+    reason: params.reason.trim(),
     status: 'pending' as LeaveStatus,
     submittedAt: serverTimestamp(),
     aiStatus: 'pending',
   });
 
-  // 4. Asynchronously process AI classification (non-blocking)
+  // Trigger klasifikasi Gemini AI secara asynchronous di backend (AI tidak pernah menyetujui izin / menghapus denda)
   void (async () => {
     try {
       const idToken = await auth.currentUser?.getIdToken().catch(() => undefined);
-      const aiResult = await classifyLeaveReason(reason, {
-        leaveId: leaveDocId,
-        idToken,
-      });
-      if (!aiResult.persistedByBackend) {
-        await updateDoc(leaveRef, {
-          aiCategory: aiResult.category,
-          aiConfidence: aiResult.confidence,
-          aiExplanation: aiResult.explanation,
-          aiStatus: aiResult.status,
-        });
-      }
-    } catch (err: any) {
-      console.warn('AI classification async failed:', err.message);
-      try {
-        await updateDoc(leaveRef, {
-          aiStatus: 'failed',
-          aiExplanation: 'Analisis AI tidak dapat diselesaikan.',
-        });
-      } catch {
-        // ignore secondary error
-      }
+      await classifyLeaveReason(params.reason, { leaveId: leaveDocId, idToken });
+    } catch {
+      // Non-blocking
     }
   })();
 
   return initialRequest;
 }
 
-export async function reviewLeaveRequest(params: {
-  leaveId: string;
-  assistantUid: string;
-  decision: 'approved' | 'rejected';
-  notes?: string;
-}): Promise<void> {
-  const { leaveId, assistantUid, decision, notes } = params;
-
-  const leaveRef = getSprint2Doc('leaveRequests', leaveId);
-  const leaveSnap = await getDoc(leaveRef);
-  if (!leaveSnap.exists()) {
-    throw new Error('Pengajuan izin tidak ditemukan.');
+/**
+ * Keputusan persetujuan/penolakan izin wajib melalui backend (/api/leaves/review)
+ * agar pembuatan excused_absence dan pengecekan konflik presensi/denda berjalan atomik.
+ */
+export async function reviewLeaveRequest(
+  leaveId: string,
+  decision: 'approved' | 'rejected',
+  _assistantUid: string,
+  reviewNotes = ''
+): Promise<void> {
+  const baseUrl = getBackendBaseUrl();
+  const currentUser = auth.currentUser;
+  if (!baseUrl || !currentUser) {
+    throw new Error('Backend Pertemuan-9 belum aktif atau sesi autentikasi tidak ditemukan.');
   }
-
-  await updateDoc(leaveRef, {
-    status: decision,
-    reviewedBy: assistantUid,
-    reviewedAt: serverTimestamp(),
-    reviewNotes: notes?.trim() || '',
+  const idToken = await currentUser.getIdToken();
+  const resp = await fetch(`${baseUrl}/api/leaves/review`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ leaveId, decision, reviewNotes }),
   });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data?.error || `Gagal memproses keputusan izin (HTTP ${resp.status}).`);
+  }
 }
 
 export function subscribeStudentLeaveRequests(
@@ -147,86 +153,16 @@ export function subscribeStudentLeaveRequests(
   callback: (requests: LeaveRequest[]) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
-  const q = query(getSprint2Collection('leaveRequests'), where('studentUid', '==', studentUid));
+  const q = query(getP9Collection('leaveRequests'), where('studentUid', '==', studentUid));
   return onSnapshot(
     q,
     (snapshot) => {
-      const list: LeaveRequest[] = snapshot.docs.map((dSnap) => {
-        const d = dSnap.data();
-        return {
-          id: dSnap.id,
-          sessionId: d.sessionId || '',
-          classId: d.classId || '',
-          practicumName: d.practicumName || '',
-          className: d.className || '',
-          sessionDate: d.sessionDate || '',
-          studentUid: d.studentUid || '',
-          studentName: d.studentName || '',
-          studentEmail: d.studentEmail || '',
-          reason: d.reason || '',
-          status: (d.status as LeaveStatus) || 'pending',
-          submittedAt: d.submittedAt?.toDate ? d.submittedAt.toDate().toISOString() : (d.submittedAt || ''),
-          reviewedAt: d.reviewedAt?.toDate ? d.reviewedAt.toDate().toISOString() : d.reviewedAt,
-          reviewedBy: d.reviewedBy,
-          reviewNotes: d.reviewNotes,
-          aiCategory: d.aiCategory,
-          aiConfidence: d.aiConfidence,
-          aiExplanation: d.aiExplanation,
-          aiStatus: d.aiStatus || 'pending',
-        };
-      });
-      // Sort newest first
-      list.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+      const list = snapshot.docs.map((d) => mapLeaveDoc(d.id, d.data()));
+      list.sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''));
       callback(list);
     },
     (error) => {
-      console.warn('leaveService snapshot error:', error?.message);
-      if (onError) onError(error);
-    }
-  );
-}
-
-export function subscribeAssistantLeaveRequests(
-  callback: (requests: LeaveRequest[]) => void,
-  classId?: string,
-  onError?: (error: Error) => void
-): Unsubscribe {
-  const colRef = getSprint2Collection('leaveRequests');
-  const q = classId ? query(colRef, where('classId', '==', classId)) : colRef;
-
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list: LeaveRequest[] = snapshot.docs.map((dSnap) => {
-        const d = dSnap.data();
-        return {
-          id: dSnap.id,
-          sessionId: d.sessionId || '',
-          classId: d.classId || '',
-          practicumName: d.practicumName || '',
-          className: d.className || '',
-          sessionDate: d.sessionDate || '',
-          studentUid: d.studentUid || '',
-          studentName: d.studentName || '',
-          studentEmail: d.studentEmail || '',
-          reason: d.reason || '',
-          status: (d.status as LeaveStatus) || 'pending',
-          submittedAt: d.submittedAt?.toDate ? d.submittedAt.toDate().toISOString() : (d.submittedAt || ''),
-          reviewedAt: d.reviewedAt?.toDate ? d.reviewedAt.toDate().toISOString() : d.reviewedAt,
-          reviewedBy: d.reviewedBy,
-          reviewNotes: d.reviewNotes,
-          aiCategory: d.aiCategory,
-          aiConfidence: d.aiConfidence,
-          aiExplanation: d.aiExplanation,
-          aiStatus: d.aiStatus || 'pending',
-        };
-      });
-      // Sort newest first
-      list.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
-      callback(list);
-    },
-    (error) => {
-      console.warn('leaveService snapshot error:', error?.message);
+      console.warn('subscribeStudentLeaveRequests error:', error.message);
       if (onError) onError(error);
     }
   );
@@ -237,38 +173,42 @@ export function subscribeSessionLeaveRequests(
   callback: (requests: LeaveRequest[]) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
-  const q = query(getSprint2Collection('leaveRequests'), where('sessionId', '==', sessionId));
+  const q = query(getP9Collection('leaveRequests'), where('sessionId', '==', sessionId));
   return onSnapshot(
     q,
     (snapshot) => {
-      const list: LeaveRequest[] = snapshot.docs.map((dSnap) => {
-        const d = dSnap.data();
-        return {
-          id: dSnap.id,
-          sessionId: d.sessionId || '',
-          classId: d.classId || '',
-          practicumName: d.practicumName || '',
-          className: d.className || '',
-          sessionDate: d.sessionDate || '',
-          studentUid: d.studentUid || '',
-          studentName: d.studentName || '',
-          studentEmail: d.studentEmail || '',
-          reason: d.reason || '',
-          status: (d.status as LeaveStatus) || 'pending',
-          submittedAt: d.submittedAt?.toDate ? d.submittedAt.toDate().toISOString() : (d.submittedAt || ''),
-          reviewedAt: d.reviewedAt?.toDate ? d.reviewedAt.toDate().toISOString() : d.reviewedAt,
-          reviewedBy: d.reviewedBy,
-          reviewNotes: d.reviewNotes,
-          aiCategory: d.aiCategory,
-          aiConfidence: d.aiConfidence,
-          aiExplanation: d.aiExplanation,
-          aiStatus: d.aiStatus || 'pending',
-        };
-      });
+      const list = snapshot.docs.map((d) => mapLeaveDoc(d.id, d.data()));
       callback(list);
     },
     (error) => {
-      console.warn('leaveService snapshot error:', error?.message);
+      console.warn('subscribeSessionLeaveRequests error:', error.message);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export function subscribeAssistantLeaveRequests(
+  callback: (requests: LeaveRequest[]) => void,
+  labIds?: string[],
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const cleanLabIds = Array.isArray(labIds) ? Array.from(new Set(labIds.filter(Boolean))).slice(0, 30) : [];
+  if (Array.isArray(labIds) && cleanLabIds.length === 0) {
+    callback([]);
+    return () => {};
+  }
+  const q = cleanLabIds.length
+    ? query(getP9Collection('leaveRequests'), where('labId', 'in', cleanLabIds))
+    : getP9Collection('leaveRequests');
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => mapLeaveDoc(d.id, d.data()));
+      list.sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''));
+      callback(list);
+    },
+    (error) => {
+      console.warn('subscribeAssistantLeaveRequests error:', error.message);
       if (onError) onError(error);
     }
   );

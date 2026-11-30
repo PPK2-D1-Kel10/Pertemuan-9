@@ -9,12 +9,16 @@ import {
   subscribeUserProfile,
   mapAuthError,
 } from '@/services/authService';
-import type { UserProfile, UserRole } from '@/types';
+import { normalizeRole, type CanonicalRole, type UserProfile } from '@/types';
 
 type AuthContextType = {
   user: User | null;
   profile: UserProfile | null;
-  role: UserRole | null;
+  role: CanonicalRole | null;
+  isAslab: boolean;
+  isAsprak: boolean;
+  isPraktikan: boolean;
+  // Alias kompatibilitas layar sebelumnya
   isAssistant: boolean;
   isStudent: boolean;
   isAuthenticated: boolean;
@@ -40,13 +44,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
     let active = true;
     let unsubscribeProfile: Unsubscribe | null = null;
 
-    // Listen to Firebase Auth state
     const unsubscribeAuth = onAuthStateChanged(
       auth,
       (firebaseUser) => {
         if (!active) return;
 
-        // Clean up previous profile listener
         if (unsubscribeProfile) {
           unsubscribeProfile();
           unsubscribeProfile = null;
@@ -54,7 +56,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
         if (firebaseUser) {
           setUser(firebaseUser);
-          // Subscribe to real-time updates of the user profile document in Firestore
           unsubscribeProfile = subscribeUserProfile(
             firebaseUser.uid,
             (liveProfile) => {
@@ -101,7 +102,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setProfile(userProfile);
       setLoading(false);
     } catch (err: any) {
-      const errorMsg = err?.code ? mapAuthError(err.code) : (err?.message || 'Gagal masuk.');
+      const errorMsg = err?.code ? mapAuthError(err.code) : err?.message || 'Gagal masuk.';
       setError(errorMsg);
       throw new Error(errorMsg);
     } finally {
@@ -120,7 +121,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setProfile(userProfile);
       setLoading(false);
     } catch (err: any) {
-      const errorMsg = err?.code ? mapAuthError(err.code) : (err?.message || 'Gagal mendaftar.');
+      const errorMsg = err?.code ? mapAuthError(err.code) : err?.message || 'Gagal mendaftar.';
       setError(errorMsg);
       throw new Error(errorMsg);
     } finally {
@@ -136,16 +137,18 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setUser(null);
       setProfile(null);
     } catch (err: any) {
-      setError(err?.message || 'Gagal keluar.');
+      const errorMsg = err?.code ? mapAuthError(err.code) : err?.message || 'Gagal keluar.';
+      setError(errorMsg);
+      throw new Error(errorMsg);
     } finally {
       setActionLoading(false);
     }
   };
 
-  const role: UserRole | null = profile?.role ?? null;
-  const isAssistant = role === 'asisten';
-  const isStudent = role === 'praktikan';
-  const isAuthenticated = !!user;
+  const role: CanonicalRole | null = user && profile ? normalizeRole(profile.role) : null;
+  const isAslab = role === 'aslab';
+  const isAsprak = role === 'asprak';
+  const isPraktikan = role === 'praktikan';
 
   return (
     <AuthContext.Provider
@@ -153,9 +156,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
         user,
         profile,
         role,
-        isAssistant,
-        isStudent,
-        isAuthenticated,
+        isAslab,
+        isAsprak,
+        isPraktikan,
+        isAssistant: isAsprak || isAslab,
+        isStudent: isPraktikan,
+        isAuthenticated: Boolean(user),
         loading,
         actionLoading,
         error,
@@ -171,9 +177,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
 }
 
 export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider.');
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth harus digunakan di dalam AuthProvider.');
   }
-  return context;
+  return ctx;
 }

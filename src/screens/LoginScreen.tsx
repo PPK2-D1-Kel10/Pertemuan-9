@@ -136,21 +136,28 @@ export default function LoginScreen() {
 
             {/* Quick Demo Credentials Helper (email only, zero hardcoded password) */}
             <View style={{ gap: 8, marginTop: 4 }}>
-              <Text style={[ds.loginHint, { fontWeight: '700' }]}>Pilihan Akun Demo ZerovaApp:</Text>
+              <Text style={[ds.loginHint, { fontWeight: '700' }]}>Pilihan Akun Demo (Email Saja):</Text>
               <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setPreset('aslab.demo@praktiku.undip.ac.id', '')}
+                  style={ds.filter}
+                >
+                  <Text style={ds.filterText}>Aslab Demo</Text>
+                </Pressable>
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => setPreset('asisten.demo@praktiku.undip.ac.id', '')}
                   style={ds.filter}
                 >
-                  <Text style={ds.filterText}>Asisten Cloud</Text>
+                  <Text style={ds.filterText}>Asprak Demo</Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => setPreset('praktikan.demo@praktiku.undip.ac.id', '')}
                   style={ds.filter}
                 >
-                  <Text style={ds.filterText}>Praktikan Cloud</Text>
+                  <Text style={ds.filterText}>Praktikan Demo</Text>
                 </Pressable>
               </View>
             </View>

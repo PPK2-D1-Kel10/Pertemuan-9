@@ -1,6 +1,10 @@
 rules_version = '2';
 
-// Combined Firestore Security Rules: ZerovaApp + Sprint 2 (sprint2Data/app) + Pertemuan 8 (pertemuan8Data/app)
+// Combined Firestore Security Rules:
+// 1. Legacy ZerovaApp (/mahasiswa, /users)
+// 2. Pertemuan-7 / Sprint 2 (/sprint2Data/app)
+// 3. Pertemuan-8 (/pertemuan8Data/app)
+// 4. Pertemuan-9 / Sprint 4 (/pertemuan9Data/app) — 3 Roles (aslab, asprak, praktikan) + Payment/Fine Isolation
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -17,6 +21,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'super_admin';
     }
 
+    // --- Sprint 2 helpers ---
     function getSprint2UserData(uid) {
       return get(/databases/$(database)/documents/sprint2Data/app/users/$(uid)).data;
     }
@@ -27,6 +32,7 @@ service cloud.firestore {
         && (getSprint2UserData(request.auth.uid).role == 'asisten' || getSprint2UserData(request.auth.uid).role == 'Asisten');
     }
 
+    // --- Pertemuan 8 helpers ---
     function getP8UserData(uid) {
       return get(/databases/$(database)/documents/pertemuan8Data/app/users/$(uid)).data;
     }
@@ -48,8 +54,59 @@ service cloud.firestore {
         && data.radiusMeters >= 10 && data.radiusMeters <= 5000;
     }
 
+    // --- Pertemuan 9 helpers (3 Roles: aslab, asprak, praktikan) ---
+    function p9UserExists(uid) {
+      return exists(/databases/$(database)/documents/pertemuan9Data/app/users/$(uid));
+    }
+
+    function getP9Role(uid) {
+      return get(/databases/$(database)/documents/pertemuan9Data/app/users/$(uid)).data.role;
+    }
+
+    function isP9Aslab() {
+      return isSignedIn() && p9UserExists(request.auth.uid) && getP9Role(request.auth.uid) == 'aslab';
+    }
+
+    function isP9Asprak() {
+      return isSignedIn()
+        && p9UserExists(request.auth.uid)
+        && (getP9Role(request.auth.uid) == 'asprak' || getP9Role(request.auth.uid) == 'asisten');
+    }
+
+    function isP9AslabOwnerOfCourse(courseId) {
+      return isP9Aslab() && (
+        (exists(/databases/$(database)/documents/pertemuan9Data/app/courses/$(courseId)) &&
+          get(/databases/$(database)/documents/pertemuan9Data/app/courses/$(courseId)).data.aslabUid == request.auth.uid) ||
+        exists(/databases/$(database)/documents/pertemuan9Data/app/courseAssignments/$(courseId + '_' + request.auth.uid))
+      );
+    }
+
+    function isP9AslabOwnerOfLab(labId) {
+      return isP9Aslab()
+        && exists(/databases/$(database)/documents/pertemuan9Data/app/laboratories/$(labId))
+        && get(/databases/$(database)/documents/pertemuan9Data/app/laboratories/$(labId)).data.aslabUid == request.auth.uid;
+    }
+
+    function isP9ActiveMemberOfLab(labId, expectedRole) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/pertemuan9Data/app/labMemberships/$(labId + '_' + request.auth.uid))
+        && get(/databases/$(database)/documents/pertemuan9Data/app/labMemberships/$(labId + '_' + request.auth.uid)).data.status == 'active'
+        && get(/databases/$(database)/documents/pertemuan9Data/app/labMemberships/$(labId + '_' + request.auth.uid)).data.role == expectedRole;
+    }
+
+    function isValidP9LabDoc(data) {
+      return data.labCode is string && data.labCode.size() >= 2
+        && data.name is string && data.name.size() > 0
+        && data.locationName is string && data.locationName.size() > 0
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.radiusMeters is number && data.radiusMeters >= 10 && data.radiusMeters <= 5000
+        && data.gracePeriodMinutes is int && data.gracePeriodMinutes >= 0 && data.gracePeriodMinutes <= 180
+        && data.lateFineAmount is int && data.lateFineAmount >= 0 && data.lateFineAmount <= 1000000;
+    }
+
     // =========================================================================
-    // 1. LEGACY APP RULES (ZEROVAAPP / POJECT-POSTUTS)
+    // 1. LEGACY APP RULES (ZEROVAAPP / POJECT-POSTUTS) — TETAP UTUH 100%
     // =========================================================================
     match /mahasiswa/{docId} {
       allow read: if isSignedIn();
@@ -63,8 +120,7 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 2. PERTEMUAN-7 / SPRINT 2 NAMESPACE RULES: sprint2Data/app/...
-    // Tetap utuh untuk kompatibilitas APK Pertemuan-7
+    // 2. PERTEMUAN-7 / SPRINT 2 NAMESPACE RULES: sprint2Data/app/... — TETAP UTUH
     // =========================================================================
     match /sprint2Data/app {
       match /users/{uid} {
@@ -126,11 +182,9 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 3. PERTEMUAN-8 NAMESPACE RULES: pertemuan8Data/app/...
-    // Presensi wajib melalui backend tervalidasi lokasi; Praktikan dilarang bypass
+    // 3. PERTEMUAN-8 NAMESPACE RULES: pertemuan8Data/app/... — TETAP UTUH
     // =========================================================================
     match /pertemuan8Data/app {
-
       match /users/{uid} {
         allow read: if isSignedIn() && (request.auth.uid == uid || isP8Assistant());
         allow create: if isSignedIn()
@@ -173,9 +227,7 @@ service cloud.firestore {
         allow update: if isP8Assistant()
           && resource.data.assistantUid == request.auth.uid
           && (
-            // Jika sesi masih scheduled, boleh edit jadwal & lokasi lab
             (resource.data.status == 'scheduled' && isValidP8LabConfig(request.resource.data)) ||
-            // Jika sudah tidak scheduled, lokasi dan radius laboratorium terkunci
             (
               resource.data.status != 'scheduled' &&
               !request.resource.data.diff(resource.data).affectedKeys().hasAny(['labName', 'labLatitude', 'labLongitude', 'radiusMeters', 'maxAccuracyMeters'])
@@ -187,8 +239,6 @@ service cloud.firestore {
       }
 
       match /attendance/{attendanceId} {
-        // Praktikan hanya membaca presensi miliknya; Asisten membaca sesi yang dikelolanya
-        // resource == null mengizinkan pengecekan eksistensi dokumen (404) tanpa bocor data
         allow read: if isSignedIn() && (
           resource == null ||
           resource.data.studentUid == request.auth.uid ||
@@ -197,7 +247,6 @@ service cloud.firestore {
             get(/databases/$(database)/documents/pertemuan8Data/app/sessions/$(resource.data.sessionId)).data.assistantUid == request.auth.uid
           )
         );
-        // Praktikan dilarang menulis presensi langsung; hanya backend tepercaya berotoritas
         allow create: if isP8Assistant()
           && request.resource.data.locationValidated == true
           && attendanceId == request.resource.data.sessionId + '_' + request.resource.data.studentUid
@@ -229,7 +278,206 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 4. DEFAULT DENY
+    // 4. PERTEMUAN-9 / SPRINT 4 NAMESPACE RULES: pertemuan9Data/app/...
+    // 3 Role (aslab, asprak, praktikan), presensi/denda/pembayaran mutlak lewat Admin SDK Backend
+    // =========================================================================
+    match /pertemuan9Data/app {
+
+      // --- USERS ---
+      // Registrasi publik HANYA boleh membuat role 'praktikan'. Role tidak boleh dinaikkan dari client.
+      match /users/{uid} {
+        allow read: if isSignedIn() && (
+          request.auth.uid == uid ||
+          isP9Aslab() ||
+          isP9Asprak()
+        );
+        allow create: if isSignedIn()
+          && request.auth.uid == uid
+          && request.resource.data.uid == uid
+          && request.resource.data.role == 'praktikan';
+        allow update: if isSignedIn()
+          && request.auth.uid == uid
+          && request.resource.data.role == resource.data.role;
+        allow delete: if false;
+      }
+
+      // --- COURSES & COURSE ASSIGNMENTS ---
+      match /courses/{courseId} {
+        allow read: if isSignedIn();
+        allow create: if isP9Aslab() && request.resource.data.aslabUid == request.auth.uid;
+        allow update, delete: if isP9AslabOwnerOfCourse(courseId);
+      }
+
+      match /courseAssignments/{assignmentId} {
+        allow read: if isSignedIn() && (
+          resource == null ||
+          resource.data.aslabUid == request.auth.uid ||
+          isSuperAdmin()
+        );
+        allow write: if false; // Dikelola melalui provisioning tepercaya / Admin SDK
+      }
+
+      // --- LABORATORIES ---
+      // Asprak & Praktikan DILARANG membuat/mengedit/menghapus konfigurasi laboratorium
+      match /laboratories/{labId} {
+        allow read: if isSignedIn();
+        allow create: if isP9Aslab()
+          && request.resource.data.aslabUid == request.auth.uid
+          && isP9AslabOwnerOfCourse(request.resource.data.courseId)
+          && isValidP9LabDoc(request.resource.data);
+        allow update: if isP9AslabOwnerOfLab(labId)
+          && request.resource.data.aslabUid == resource.data.aslabUid
+          && isValidP9LabDoc(request.resource.data);
+        allow delete: if isP9AslabOwnerOfLab(labId);
+      }
+
+      // --- LAB MEMBERSHIPS ---
+      // Perubahan distribusi dan perpindahan wajib melalui backend tepercaya (Admin SDK transaction)
+      match /labMemberships/{membershipId} {
+        allow read: if isSignedIn() && (
+          resource == null ||
+          resource.data.userUid == request.auth.uid ||
+          isP9AslabOwnerOfLab(resource.data.labId) ||
+          isP9ActiveMemberOfLab(resource.data.labId, 'asprak')
+        );
+        allow create, update, delete: if false;
+      }
+
+      // --- INVITATIONS ---
+      match /invitations/{invitationId} {
+        allow read: if isSignedIn() && (
+          resource == null ||
+          isP9AslabOwnerOfLab(resource.data.labId)
+        );
+        allow create, update, delete: if false;
+      }
+
+      // --- CLASSES & ENROLLMENTS (kompatibilitas sesi praktikum) ---
+      match /classes/{classId} {
+        allow read: if isSignedIn();
+        allow create: if (isP9Aslab() || isP9Asprak()) && request.resource.data.assistantUid == request.auth.uid;
+        allow update, delete: if (isP9Aslab() || isP9Asprak()) && resource.data.assistantUid == request.auth.uid;
+      }
+
+      match /enrollments/{enrollmentId} {
+        allow read: if isSignedIn() && (
+          resource == null ||
+          resource.data.studentUid == request.auth.uid ||
+          isP9Aslab() ||
+          isP9Asprak()
+        );
+        allow create, update, delete: if false;
+      }
+
+      // --- SESSIONS ---
+      // Asprak hanya dapat mengelola sesi pada lab yang ditugaskan; snapshot kebijakan terkunci setelah open
+      match /sessions/{sessionId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn()
+          && request.resource.data.status == 'scheduled'
+          && (
+            (isP9Aslab() && isP9AslabOwnerOfLab(request.resource.data.labId)) ||
+            (isP9Asprak() && request.resource.data.assistantUid == request.auth.uid && isP9ActiveMemberOfLab(request.resource.data.labId, 'asprak'))
+          );
+        allow update: if isSignedIn()
+          && (
+            (isP9Aslab() && isP9AslabOwnerOfLab(resource.data.labId)) ||
+            (isP9Asprak() && resource.data.assistantUid == request.auth.uid && isP9ActiveMemberOfLab(resource.data.labId, 'asprak'))
+          )
+          && (
+            resource.data.status == 'scheduled' ||
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+              'policySnapshot',
+              'labName',
+              'labLatitude',
+              'labLongitude',
+              'radiusMeters',
+              'maxAccuracyMeters',
+              'gracePeriodMinutes',
+              'lateFineAmount',
+              'scheduledStartAt'
+            ])
+          );
+        allow delete: if isSignedIn()
+          && resource.data.status == 'scheduled'
+          && (
+            (isP9Aslab() && isP9AslabOwnerOfLab(resource.data.labId)) ||
+            (isP9Asprak() && resource.data.assistantUid == request.auth.uid && isP9ActiveMemberOfLab(resource.data.labId, 'asprak'))
+          );
+      }
+
+      // --- ATTENDANCE ---
+      // Client TIDAK boleh menulis langsung; hanya backend Admin SDK tepercaya
+      match /attendance/{attendanceId} {
+        allow read: if isSignedIn() && (
+          resource == null ||
+          resource.data.studentUid == request.auth.uid ||
+          isP9AslabOwnerOfLab(resource.data.labId) ||
+          isP9ActiveMemberOfLab(resource.data.labId, 'asprak')
+        );
+        allow create, update, delete: if false;
+      }
+
+      // --- LEAVE REQUESTS ---
+      match /leaveRequests/{leaveId} {
+        allow read: if isSignedIn() && (
+          resource == null ||
+          resource.data.studentUid == request.auth.uid ||
+          isP9AslabOwnerOfLab(resource.data.labId) ||
+          isP9ActiveMemberOfLab(resource.data.labId, 'asprak')
+        );
+        allow create: if isSignedIn()
+          && request.resource.data.studentUid == request.auth.uid
+          && request.resource.data.status == 'pending'
+          && leaveId == request.resource.data.sessionId + '_' + request.auth.uid;
+        // Persetujuan/penolakan izin wajib melalui backend (/api/leaves/review) untuk menjaga konsistensi excused_absence & tagihan
+        allow update, delete: if false;
+      }
+
+      // --- BILLS (TAGIHAN DENDA) ---
+      // Praktikan hanya membaca miliknya; Aslab hanya membaca lab yang dikelola; Asprak TIDAK berhak mengubah/menandai lunas; semua tulis lewat Admin SDK
+      match /bills/{billId} {
+        allow read: if isSignedIn() && (
+          resource == null ||
+          resource.data.studentUid == request.auth.uid ||
+          isP9AslabOwnerOfLab(resource.data.labId)
+        );
+        allow create, update, delete: if false;
+      }
+
+      // --- PAYMENTS (RIWAYAT TRANSAKSI MIDTRANS) ---
+      match /payments/{orderId} {
+        allow read: if isSignedIn() && (
+          resource == null ||
+          resource.data.studentUid == request.auth.uid ||
+          isP9AslabOwnerOfLab(resource.data.labId)
+        );
+        allow create, update, delete: if false;
+      }
+
+      // --- NOTIFICATIONS ---
+      // Hanya penerima yang boleh membaca dan menandai isRead / readAt
+      match /notifications/{notificationId} {
+        allow read: if isSignedIn() && (
+          resource == null ||
+          resource.data.recipientUid == request.auth.uid
+        );
+        allow update: if isSignedIn()
+          && resource.data.recipientUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'readAt']);
+        allow create, delete: if false;
+      }
+
+      // --- AUDIT LOGS ---
+      // Immutable; hanya Aslab yang dapat membaca log audit lab/aksi miliknya; dilarang dihapus/diubah client
+      match /auditLogs/{logId} {
+        allow read: if isP9Aslab();
+        allow create, update, delete: if false;
+      }
+    }
+
+    // =========================================================================
+    // 5. DEFAULT DENY
     // =========================================================================
     match /{document=**} {
       allow read, write: if false;

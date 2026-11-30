@@ -5,49 +5,61 @@ import { SessionStatusBadge } from '@/components/SessionStatusBadge';
 import { Button, Card, EmptyState, Screen, StatusBadge } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
 import { subscribeAssistantAttendance } from '@/services/attendanceService';
+import { subscribeMyLabMemberships } from '@/services/labService';
 import { subscribeAssistantLeaveRequests } from '@/services/leaveService';
 import { subscribeSessions } from '@/services/sessionService';
 import { ds } from '@/styles/dashboard';
-import type { AttendanceRecord, LeaveRequest, PracticumSession } from '@/types';
+import { academicTheme } from '@/styles/theme';
+import type { AttendanceRecord, LabMembership, LeaveRequest, PracticumSession } from '@/types';
 import { getSessionStatusLabel } from '@/types';
 
 export default function AttendanceRecapScreen() {
   const { id } = useLocalSearchParams<{ id?: string | string[] }>();
-  const { user, isAssistant } = useAuth();
+  const { user, isAslab, isAsprak } = useAuth();
 
   const [sessions, setSessions] = useState<PracticumSession[]>([]);
+  const [memberships, setMemberships] = useState<LabMembership[]>([]);
   const [attendanceList, setAttendanceList] = useState<AttendanceRecord[]>([]);
   const [leaveList, setLeaveList] = useState<LeaveRequest[]>([]);
 
   const selectedId = Array.isArray(id) ? id[0] : id;
 
   useEffect(() => {
-    if (!user || !isAssistant) return;
-    const unsub = subscribeSessions((list) => setSessions(list), user.uid);
-    return () => unsub();
-  }, [user, isAssistant]);
+    if (!user || (!isAsprak && !isAslab)) return;
+    const u1 = subscribeSessions(setSessions, isAsprak ? user.uid : undefined);
+    const u2 = isAsprak ? subscribeMyLabMemberships(user.uid, setMemberships) : () => {};
+    return () => {
+      u1();
+      u2();
+    };
+  }, [user, isAsprak, isAslab]);
 
-  const sessionIdsKey = useMemo(() => sessions.map((s) => s.id).join(','), [sessions]);
+  const sessionIds = useMemo(() => sessions.map((s) => s.id), [sessions]);
+  const sessionIdsKey = sessionIds.join(',');
+  const labIds = useMemo(
+    () => memberships.filter((m) => m.role === 'asprak').map((m) => m.labId),
+    [memberships]
+  );
+  const labIdsKey = labIds.join(',');
 
   useEffect(() => {
-    if (!user || !isAssistant || !sessions.length) {
-      return;
-    }
-    const ids = sessions.map((s) => s.id);
-    const unsub = subscribeAssistantAttendance(ids, (list) => setAttendanceList(list));
+    if (!user || (!isAsprak && !isAslab) || !sessionIds.length) return;
+    const unsub = subscribeAssistantAttendance(sessionIds, setAttendanceList);
     return () => unsub();
-  }, [user, isAssistant, sessionIdsKey, sessions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, isAsprak, isAslab, sessionIdsKey]);
 
   useEffect(() => {
-    if (!user || !isAssistant) return;
-    const unsub = subscribeAssistantLeaveRequests((list) => setLeaveList(list));
+    if (!user || (!isAsprak && !isAslab)) return;
+    const unsub = subscribeAssistantLeaveRequests(setLeaveList, isAsprak ? labIds : undefined);
     return () => unsub();
-  }, [user, isAssistant]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, isAsprak, isAslab, labIdsKey]);
 
-  if (!isAssistant) {
+  if (!isAsprak && !isAslab) {
     return (
       <Screen title="Rekap Kehadiran" subtitle="Rekapitulasi presensi praktikum.">
-        <EmptyState message="Rekap presensi hanya dapat diakses oleh Asisten Praktikum." />
+        <EmptyState message="Rekap presensi hanya dapat diakses oleh Asprak atau Aslab." />
       </Screen>
     );
   }
@@ -55,34 +67,35 @@ export default function AttendanceRecapScreen() {
   const displayedSessions = sessions.filter((s) => !selectedId || s.id === selectedId);
   const effectiveAttendance = sessions.length ? attendanceList : [];
   const relevantAttendance = effectiveAttendance.filter((r) => displayedSessions.some((s) => s.id === r.sessionId));
-  const relevantLeaves = leaveList.filter(
-    (l) => l.status === 'approved' && displayedSessions.some((s) => s.id === l.sessionId)
-  );
+  const presentRecords = relevantAttendance.filter((r) => r.attendanceStatus !== 'excused_absence');
+  const lateCount = presentRecords.filter((r) => r.punctualityStatus === 'late').length;
+  const excusedCount =
+    relevantAttendance.filter((r) => r.attendanceStatus === 'excused_absence').length ||
+    leaveList.filter((l) => l.status === 'approved' && displayedSessions.some((s) => s.id === l.sessionId)).length;
 
   return (
     <Screen
       title="Rekap Presensi Praktikan"
-      subtitle="Rekap kehadiran tervalidasi lokasi, jarak, dan izin yang disetujui secara real-time."
+      subtitle="Pantau kehadiran tervalidasi lokasi, status tepat waktu/terlambat, dan excused absence secara real-time."
     >
       <View style={ds.stats}>
         <View style={ds.stat}>
-          <Text style={ds.statNumber}>{displayedSessions.length}</Text>
-          <Text style={ds.statLabel}>Sesi Ditampilkan</Text>
-        </View>
-        <View style={ds.stat}>
-          <Text style={ds.statNumber}>{relevantAttendance.length}</Text>
+          <Text style={ds.statNumber}>{presentRecords.length}</Text>
           <Text style={ds.statLabel}>Total Hadir</Text>
         </View>
         <View style={ds.stat}>
-          <Text style={ds.statNumber}>{relevantLeaves.length}</Text>
-          <Text style={ds.statLabel}>Izin Disetujui</Text>
+          <Text style={[ds.statNumber, { color: academicTheme.warning }]}>{lateCount}</Text>
+          <Text style={ds.statLabel}>Terlambat</Text>
+        </View>
+        <View style={ds.stat}>
+          <Text style={ds.statNumber}>{excusedCount}</Text>
+          <Text style={ds.statLabel}>Excused Absence</Text>
         </View>
       </View>
 
       {displayedSessions.length ? (
         displayedSessions.map((session) => {
-          const sessionRecords = attendanceList.filter((r) => r.sessionId === session.id);
-          const sessionLeaves = leaveList.filter((l) => l.sessionId === session.id && l.status === 'approved');
+          const sessionRecords = effectiveAttendance.filter((r) => r.sessionId === session.id);
           const statusLabel = getSessionStatusLabel(session.status);
 
           return (
@@ -91,21 +104,14 @@ export default function AttendanceRecapScreen() {
                 <View style={ds.grow}>
                   <Text style={ds.cardTitle}>{session.practicumName}</Text>
                   <Text style={ds.small}>
-                    {session.className} • {session.date} ({session.startTime} - {session.endTime} WIB)
+                    {session.labName || session.className} • {session.date} ({session.startTime} - {session.endTime} WIB)
                   </Text>
-                  {session.labName ? (
-                    <Text style={ds.small}>
-                      📍 {session.labName} (Radius {session.radiusMeters ?? 100}m)
-                    </Text>
-                  ) : null}
                 </View>
                 <SessionStatusBadge status={statusLabel} />
               </View>
-
               <View style={ds.divider} />
-
               <Text style={[ds.small, { fontWeight: '700' }]}>
-                Daftar Hadir Tervalidasi ({sessionRecords.length}):
+                Daftar Kehadiran & Izin ({sessionRecords.length}):
               </Text>
               {sessionRecords.length ? (
                 sessionRecords.map((rec) => (
@@ -117,60 +123,44 @@ export default function AttendanceRecapScreen() {
                         justifyContent: 'space-between',
                         paddingVertical: 8,
                         borderBottomWidth: 1,
-                        borderBottomColor: '#E2E8F0',
+                        borderBottomColor: academicTheme.border,
                       },
                     ]}
                   >
                     <View style={ds.grow}>
-                      <Text style={{ fontWeight: '700', color: '#0F172A' }}>{rec.studentName}</Text>
+                      <Text style={{ fontWeight: '700', color: academicTheme.text }}>{rec.studentName}</Text>
                       <Text style={ds.small}>
-                        Waktu: {rec.attendanceTime}
-                        {typeof rec.distanceMeters === 'number' ? ` • Jarak: ${rec.distanceMeters} m` : ''}
-                        {typeof rec.locationAccuracyMeters === 'number'
-                          ? ` • Akurasi: ±${Math.round(rec.locationAccuracyMeters)} m`
-                          : ''}
+                        {rec.attendanceStatus === 'excused_absence'
+                          ? 'Izin Disetujui (Excused Absence — Tanpa Denda)'
+                          : `Waktu: ${rec.attendanceTime}${typeof rec.distanceMeters === 'number' ? ` • Jarak ${rec.distanceMeters} m` : ''}${rec.punctualityStatus === 'late' ? ` • Terlambat +${rec.lateDurationSeconds || 0} dtk` : ' • Tepat Waktu'}`}
                       </Text>
                     </View>
                     <View style={ds.wrap}>
-                      <StatusBadge status="Hadir" />
-                      {rec.locationValidated ? <StatusBadge status="Lokasi Terverifikasi" /> : null}
+                      {rec.attendanceStatus === 'excused_absence' ? (
+                        <StatusBadge status="Diterima" />
+                      ) : (
+                        <>
+                          <StatusBadge status={rec.punctualityStatus === 'late' ? 'Menunggu' : 'Hadir'} />
+                          {rec.locationValidated ? <StatusBadge status="Lokasi Terverifikasi" /> : null}
+                        </>
+                      )}
                     </View>
                   </View>
                 ))
               ) : (
-                <Text style={ds.small}>Belum ada peserta tercatat hadir pada sesi ini.</Text>
+                <Text style={ds.small}>Belum ada peserta tercatat pada sesi ini.</Text>
               )}
-
-              {sessionLeaves.length ? (
-                <>
-                  <Text style={[ds.small, { fontWeight: '700', marginTop: 8 }]}>
-                    Peserta Izin Disetujui ({sessionLeaves.length}):
-                  </Text>
-                  {sessionLeaves.map((leave) => (
-                    <View
-                      key={leave.id}
-                      style={[ds.row, { justifyContent: 'space-between', paddingVertical: 4 }]}
-                    >
-                      <View style={ds.grow}>
-                        <Text style={{ fontWeight: '600', color: '#0F172A' }}>{leave.studentName}</Text>
-                        <Text style={ds.small}>{leave.aiCategory || leave.reason}</Text>
-                      </View>
-                      <StatusBadge status="Diterima" />
-                    </View>
-                  ))}
-                </>
-              ) : null}
             </Card>
           );
         })
       ) : (
-        <EmptyState message="Tidak ada sesi praktikum yang Anda kelola untuk ditampilkan." />
+        <EmptyState message="Tidak ada sesi praktikum untuk ditampilkan." />
       )}
 
       {selectedId ? (
         <Button label="Lihat Semua Sesi" variant="secondary" onPress={() => router.replace('/history')} />
       ) : null}
-      <Button label="Kembali ke Jadwal Sesi" variant="secondary" onPress={() => router.replace('/schedule')} />
+      <Button label="Kembali ke Sesi" variant="secondary" onPress={() => router.replace('/schedule')} />
     </Screen>
   );
 }

@@ -7,13 +7,13 @@ import { ds } from '@/styles/dashboard';
 import { academicTheme } from '@/styles/theme';
 
 export default function ProfileScreen() {
-  const { user, profile, isAssistant, logout } = useAuth();
+  const { user, profile, isAslab, isAssistant, logout } = useAuth();
   const { dispatch: demoDispatch } = useDemo();
 
   const displayName = profile?.name || user?.displayName || user?.email?.split('@')[0] || 'Pengguna';
   const displayEmail = profile?.email || user?.email || '-';
   const displayUid = user?.uid || '-';
-  const roleLabel = isAssistant ? 'Asisten Praktikum' : 'Praktikan';
+  const roleLabel = isAslab ? 'Aslab' : isAssistant ? 'Asisten Praktikum' : 'Praktikan';
 
   const handleLogout = async () => {
     try {
@@ -60,7 +60,7 @@ export default function ProfileScreen() {
           <View>
             <Text style={ds.loginLabel}>Hak Akses Sistem:</Text>
             <Text style={ds.small}>
-              {isAssistant
+              {isAslab ? 'Hak Aslab: Mengelola laboratorium, distribusi praktikan dan asprak, kebijakan presensi, serta dashboard kegiatan dan denda.' : isAssistant
                 ? 'Hak Asisten: Mengelola kelas, membuat/membuka/menutup sesi praktikum, memantau rekap peserta, dan menyetujui/menolak pengajuan izin praktikan.'
                 : 'Hak Praktikan: Melihat jadwal praktikum terdaftar, melakukan presensi mandiri saat sesi dibuka, dan mengajukan izin praktikum.'}
             </Text>

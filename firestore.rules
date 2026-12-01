@@ -37,6 +37,10 @@ service cloud.firestore {
         && (getP8UserData(request.auth.uid).role == 'asisten' || getP8UserData(request.auth.uid).role == 'Asisten');
     }
 
+    function isAslab() {
+      return isSignedIn() && getP8UserData(request.auth.uid).role in ['aslab', 'Aslab'];
+    }
+
     function isValidP8LabConfig(data) {
       return data.labName is string
         && data.labName.size() > 0
@@ -75,7 +79,7 @@ service cloud.firestore {
           && (request.resource.data.role == 'praktikan' || request.resource.data.role == 'Praktikan');
         allow update: if isSignedIn()
           && request.auth.uid == uid
-          && (request.resource.data.role == resource.data.role || isSprint2Assistant());
+          && request.resource.data.role == resource.data.role;
         allow delete: if false;
       }
 
@@ -130,9 +134,55 @@ service cloud.firestore {
     // Presensi wajib melalui backend tervalidasi lokasi; Praktikan dilarang bypass
     // =========================================================================
     match /pertemuan8Data/app {
+      match /laboratories/{labId} {
+        allow read: if isSignedIn();
+        allow create, update: if isAslab()
+          && request.resource.data.name is string && request.resource.data.name.size() > 0
+          && request.resource.data.course is string && request.resource.data.course.size() > 0
+          && request.resource.data.location is string && request.resource.data.location.size() > 0
+          && request.resource.data.latitude is number && request.resource.data.latitude >= -90 && request.resource.data.latitude <= 90
+          && request.resource.data.longitude is number && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180
+          && request.resource.data.radiusMeters is number && request.resource.data.radiusMeters >= 10 && request.resource.data.radiusMeters <= 5000
+          && request.resource.data.graceMinutes is number && request.resource.data.graceMinutes >= 0 && request.resource.data.graceMinutes <= 240
+          && request.resource.data.fineAmount is number && request.resource.data.fineAmount >= 0 && request.resource.data.fineAmount <= 10000000
+          && (resource == null || request.resource.data.course == resource.data.course);
+        allow delete: if false;
+      }
+      match /labMembers/{memberId} {
+        function validMember(d) {
+          return d.uid is string && d.classId is string && d.labId is string
+            && memberId == d.classId + '_' + d.uid
+            && d.role in ['praktikan', 'asisten']
+            && getP8UserData(d.uid).role in [d.role, d.role == 'asisten' ? 'Asisten' : 'Praktikan']
+            && get(/databases/$(database)/documents/pertemuan8Data/app/classes/$(d.classId)).data.practicumName
+              == get(/databases/$(database)/documents/pertemuan8Data/app/laboratories/$(d.labId)).data.course;
+        }
+        allow read: if isSignedIn() && (resource == null || resource.data.uid == request.auth.uid || isAslab() || isP8Assistant());
+        allow create: if isAslab() && validMember(request.resource.data);
+        allow update: if isAslab() && validMember(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['labId', 'updatedAt']);
+        allow delete: if false;
+      }
+      match /fines/{fineId} {
+        allow read: if isAslab() || isP8Assistant() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+        allow create: if isP8Assistant()
+          && fineId == request.resource.data.sessionId + '_' + request.resource.data.studentUid
+          && request.resource.data.amount > 0
+          && getAfter(/databases/$(database)/documents/pertemuan8Data/app/attendance/$(fineId)).data.fineAmount == request.resource.data.amount;
+        allow update, delete: if false;
+      }
+      match /finePayments/{fineId} {
+        allow read: if isAslab();
+        allow create: if isAslab()
+          && request.resource.data.amount == get(/databases/$(database)/documents/pertemuan8Data/app/fines/$(fineId)).data.amount
+          && request.resource.data.receivedBy == request.auth.uid
+          && request.resource.data.paidAt == request.time;
+        allow update, delete: if false;
+      }
+
 
       match /users/{uid} {
-        allow read: if isSignedIn() && (request.auth.uid == uid || isP8Assistant());
+        allow read: if isSignedIn() && (request.auth.uid == uid || isP8Assistant() || isAslab());
         allow create: if isSignedIn()
           && request.auth.uid == uid
           && request.resource.data.uid == uid
@@ -142,7 +192,7 @@ service cloud.firestore {
           );
         allow update: if isSignedIn()
           && request.auth.uid == uid
-          && (request.resource.data.role == resource.data.role || isP8Assistant());
+          && request.resource.data.role == resource.data.role;
         allow delete: if false;
       }
 
@@ -156,12 +206,12 @@ service cloud.firestore {
         allow read: if isSignedIn() && (
           resource == null ||
           resource.data.studentUid == request.auth.uid ||
-          isP8Assistant()
+          isP8Assistant() || isAslab()
         );
         allow create: if isSignedIn()
-          && (request.resource.data.studentUid == request.auth.uid || isP8Assistant())
+          && (request.resource.data.studentUid == request.auth.uid || isP8Assistant() || isAslab())
           && enrollmentId == request.resource.data.classId + '_' + request.resource.data.studentUid;
-        allow update, delete: if isP8Assistant();
+        allow update, delete: if isP8Assistant() || isAslab();
       }
 
       match /sessions/{sessionId} {
@@ -209,7 +259,7 @@ service cloud.firestore {
         allow read: if isSignedIn() && (
           resource == null ||
           resource.data.studentUid == request.auth.uid ||
-          isP8Assistant()
+          isP8Assistant() || isAslab()
         );
         allow create: if isSignedIn()
           && request.resource.data.studentUid == request.auth.uid

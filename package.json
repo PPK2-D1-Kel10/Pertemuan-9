@@ -11,12 +11,15 @@
     "expo-constants": "~57.0.22",
     "expo-dev-client": "~57.0.20",
     "expo-device": "~57.0.2",
+    "expo-document-picker": "~57.0.3",
+    "expo-file-system": "~57.0.7",
     "expo-font": "~57.0.4",
     "expo-glass-effect": "~57.0.4",
     "expo-image": "~57.0.5",
     "expo-linking": "~57.0.13",
     "expo-location": "~57.0.24",
     "expo-router": "~57.0.29",
+    "expo-sharing": "~57.0.24",
     "expo-splash-screen": "~57.0.10",
     "expo-status-bar": "~57.0.1",
     "expo-symbols": "~57.0.3",
@@ -55,7 +58,9 @@
     "test:emulator": "node scripts/test-p8-emulator.cjs",
     "test:sprint2": "node scripts/test-sprint2.cjs",
     "test:integration": "node scripts/test-firestore-integration.cjs",
-    "seed": "node scripts/seed-demo-data.cjs"
+    "seed": "node scripts/seed-demo-data.cjs",
+    "test:sprint4": "node scripts/test-sprint4.cjs",
+    "test:sprint4:rules": "node scripts/test-sprint4-rules.cjs"
   },
   "private": true
 }

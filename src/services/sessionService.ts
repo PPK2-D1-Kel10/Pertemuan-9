@@ -12,6 +12,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { getP8Collection, getP8Doc } from '@/services/firestorePaths';
+import { auth, db } from '@/config/firebase';
 import type { PracticumSession, SessionStatus } from '@/types';
 import {
   DEFAULT_MAX_ACCURACY_METERS,
@@ -225,18 +226,32 @@ export function subscribeSessionDetail(
   onError?: (error: Error) => void
 ): Unsubscribe {
   const sessionRef = getP8Doc('sessions', sessionId);
-  return onSnapshot(
+  let stopMember: Unsubscribe | undefined;
+  let stopLab: Unsubscribe | undefined;
+  const stopSession = onSnapshot(
     sessionRef,
     (docSnap) => {
+      stopMember?.(); stopLab?.();
       if (!docSnap.exists()) {
         callback(null);
         return;
       }
-      callback(mapSessionDoc(docSnap.id, docSnap.data()));
+      const session = mapSessionDoc(docSnap.id, docSnap.data());
+      if (!auth.currentUser) { callback(session); return; }
+      stopMember = onSnapshot(doc(db, 'pertemuan8Data/app/labMembers', `${session.classId}_${auth.currentUser.uid}`), member => {
+        stopLab?.();
+        if (!member.exists()) { callback(session); return; }
+        stopLab = onSnapshot(doc(db, 'pertemuan8Data/app/laboratories', member.data().labId), lab => {
+          if (!lab.exists()) { callback(null); onError?.(new Error('Laboratorium distribusi tidak ditemukan.')); return; }
+          const data = lab.data();
+          callback({ ...session, labName: data.name, labLatitude: data.latitude, labLongitude: data.longitude, radiusMeters: data.radiusMeters });
+        }, onError);
+      }, onError);
     },
     (error) => {
       console.warn('subscribeSessionDetail snapshot error:', error?.message);
       if (onError) onError(error);
     }
   );
+  return () => { stopSession(); stopMember?.(); stopLab?.(); };
 }

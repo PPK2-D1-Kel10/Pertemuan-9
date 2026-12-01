@@ -5,13 +5,13 @@ import { useAuth } from '@/context/AuthContext';
 import { ds } from '@/styles/dashboard';
 
 export default function RoleScreen() {
-  const { user, profile, isAssistant, isStudent } = useAuth();
+  const { user, profile, isAslab, isAssistant, isStudent } = useAuth();
 
   const handleContinue = () => {
     router.replace('/home');
   };
 
-  const roleLabel = isAssistant ? 'Asisten Praktikum' : isStudent ? 'Praktikan' : 'Praktikan (Bawaan)';
+  const roleLabel = isAslab ? 'Aslab' : isAssistant ? 'Asisten Praktikum' : isStudent ? 'Praktikan' : 'Praktikan (Bawaan)';
 
   return (
     <Screen
@@ -37,7 +37,7 @@ export default function RoleScreen() {
             Keamanan Peran Aktif:
           </Text>
           <Text style={ds.noticeText}>
-            {isAssistant
+            {isAslab ? 'Hak Aslab: Mengelola laboratorium, distribusi praktikan dan asprak, kebijakan presensi, serta dashboard kegiatan dan denda.' : isAssistant
               ? 'Akun Anda telah diverifikasi sebagai Asisten Praktikum. Anda memiliki wewenang untuk mengelola kelas, membuka/menutup sesi presensi, serta memutuskan permohonan izin praktikan.'
               : 'Akun Anda terdaftar dengan hak akses Praktikan. Hak akses dibatasi untuk presensi mandiri saat sesi dibuka dan pengajuan izin praktikum.'}
           </Text>

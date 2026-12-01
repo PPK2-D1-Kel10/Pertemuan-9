@@ -16,6 +16,7 @@ type AuthContextType = {
   profile: UserProfile | null;
   role: UserRole | null;
   isAssistant: boolean;
+  isAslab: boolean;
   isStudent: boolean;
   isAuthenticated: boolean;
   loading: boolean;
@@ -154,6 +155,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         profile,
         role,
         isAssistant,
+        isAslab: role === 'aslab',
         isStudent,
         isAuthenticated,
         loading,

@@ -1,3 +1,4 @@
+const { computeLateFine } = require('./labPolicy.cjs');
 const { doc, runTransaction, serverTimestamp } = require('firebase/firestore');
 const { verifyFirebaseIdToken, getTrustedFirestoreClient } = require('./firebaseBackendAuth.cjs');
 
@@ -166,11 +167,21 @@ async function handleLocationAttendanceCheckIn(req, res, { rawBody, corsOrigin, 
         }
 
         const classId = String(sessionData.classId || '');
-        const labLat = sessionData.labLatitude;
-        const labLon = sessionData.labLongitude;
+        const memberSnap = await tx.get(doc(db, 'pertemuan8Data/app/labMembers', `${classId}_${callerUid}`));
+        let assignedLab = null;
+        let labId = '';
+        if (memberSnap.exists()) {
+          labId = memberSnap.data().labId;
+          const labSnap = await tx.get(doc(db, 'pertemuan8Data/app/laboratories', labId));
+          if (!labSnap.exists()) throw createCheckInError(400, 'Laboratorium distribusi tidak ditemukan.');
+          assignedLab = labSnap.data();
+        }
+        const locationConfig = assignedLab ? { ...sessionData, labLatitude: assignedLab.latitude, labLongitude: assignedLab.longitude, radiusMeters: assignedLab.radiusMeters } : sessionData;
+        const labLat = locationConfig.labLatitude;
+        const labLon = locationConfig.labLongitude;
         const radiusMeters =
-          typeof sessionData.radiusMeters === 'number' && Number.isFinite(sessionData.radiusMeters)
-            ? sessionData.radiusMeters
+          typeof locationConfig.radiusMeters === 'number' && Number.isFinite(locationConfig.radiusMeters)
+            ? locationConfig.radiusMeters
             : DEFAULT_RADIUS_METERS;
         const maxAccuracyMeters =
           typeof sessionData.maxAccuracyMeters === 'number' && Number.isFinite(sessionData.maxAccuracyMeters)
@@ -234,7 +245,13 @@ async function handleLocationAttendanceCheckIn(req, res, { rawBody, corsOrigin, 
         const studentNim = userData.nim || studentEmail.split('@')[0] || callerUid;
         const cleanAcc = Number(accuracyMeters.toFixed(1));
 
+        const fine = assignedLab ? computeLateFine(sessionData, assignedLab, now.getTime()) : { lateMinutes: 0, amount: 0 };
+        if (fine.amount > 0) tx.set(doc(db, 'pertemuan8Data/app/fines', attendanceDocId), {
+          labId, sessionId, studentUid: callerUid, studentName, amount: fine.amount,
+          lateMinutes: fine.lateMinutes, createdAt: checkedInAtIso,
+        });
         tx.set(attendanceRef, {
+          labId, lateMinutes: fine.lateMinutes, fineAmount: fine.amount,
           sessionId,
           studentUid: callerUid,
           studentName,

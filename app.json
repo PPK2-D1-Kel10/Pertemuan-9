@@ -47,7 +47,8 @@
         {
           "locationWhenInUsePermission": "PraktiKu membutuhkan akses lokasi perangkat hanya saat verifikasi presensi praktikum atau pengaturan titik laboratorium."
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

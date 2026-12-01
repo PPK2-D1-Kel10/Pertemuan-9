@@ -262,7 +262,7 @@ export function Header({
 }
 
 function Sidebar({ visible, close }: { visible: boolean; close: () => void }) {
-  const { user, profile, isAssistant, logout } = useAuth();
+  const { user, profile, isAslab, isAssistant, logout } = useAuth();
   const { state: demoState, dispatch: demoDispatch } = useDemo();
   const pathname = usePathname();
 
@@ -278,10 +278,10 @@ function Sidebar({ visible, close }: { visible: boolean; close: () => void }) {
   const assistant = user ? isAssistant : demoState.role === 'Asisten';
   const displayName =
     profile?.name || user?.displayName || user?.email?.split('@')[0] || demoState.username || 'Pengguna';
-  const displayRole = assistant ? 'Asisten Praktikum' : 'Praktikan';
+  const displayRole = isAslab ? 'Aslab' : assistant ? 'Asisten Praktikum' : 'Praktikan';
 
   type NavHref = '/home' | '/schedule' | '/history' | '/leave' | '/classes' | '/profile';
-  const items: { label: string; href: NavHref; icon: IconName }[] = assistant
+  const items: { label: string; href: NavHref; icon: IconName }[] = isAslab ? [{ label: 'Dashboard & Laboratorium', href: '/home', icon: 'grid-outline' }, { label: 'Profil', href: '/profile', icon: 'person-circle-outline' }] : assistant
     ? [
         { label: 'Dashboard', href: '/home', icon: 'grid-outline' },
         { label: 'Kelola Kelas', href: '/classes', icon: 'library-outline' },
@@ -370,7 +370,7 @@ export function Screen({
   children,
   requireRole = true,
 }: PropsWithChildren<{ title: string; subtitle?: string; requireRole?: boolean }>) {
-  const { user, isAssistant, loading: authLoading } = useAuth();
+  const { user, isAssistant, isAslab, loading: authLoading } = useAuth();
   const { state: demoState, storageError } = useDemo();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -389,7 +389,7 @@ export function Screen({
   }
 
   const assistant = user ? isAssistant : demoState.role === 'Asisten';
-  const roleInitials = assistant ? 'AS' : 'PR';
+  const roleInitials = isAslab ? 'AL' : assistant ? 'AS' : 'PR';
 
   return (
     <SafeAreaView style={ds.page}>

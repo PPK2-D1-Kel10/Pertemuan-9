@@ -1,10 +1,10 @@
-export type UserRole = 'asisten' | 'praktikan' | 'Asisten' | 'Praktikan' | null;
+export type UserRole = 'aslab' | 'asisten' | 'praktikan' | 'Aslab' | 'Asisten' | 'Praktikan' | null;
 
 export type UserProfile = {
   uid: string;
   name: string;
   email: string;
-  role: 'asisten' | 'praktikan';
+  role: 'aslab' | 'asisten' | 'praktikan';
   nim?: string;
   createdAt: string;
   updatedAt: string;

@@ -154,6 +154,12 @@ async function callMidtransCreateSnap({ orderId, grossAmount, billData, studentN
   }
 
   const basicAuth = Buffer.from(`${cfg.serverKey}:`).toString('base64');
+  const rawEmail = String(studentEmail || '').trim().toLowerCase();
+  const safeCustomerEmail =
+    rawEmail && /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(rawEmail) && !rawEmail.endsWith('.local')
+      ? rawEmail
+      : 'praktikan.sandbox@example.ac.id';
+
   const payload = {
     transaction_details: {
       order_id: orderId,
@@ -169,7 +175,7 @@ async function callMidtransCreateSnap({ orderId, grossAmount, billData, studentN
     ],
     customer_details: {
       first_name: String(studentName || 'Praktikan').slice(0, 50),
-      email: String(studentEmail || 'praktikan@example.ac.id'),
+      email: safeCustomerEmail,
     },
   };
 
@@ -553,12 +559,12 @@ async function handleCreatePayment(req, res, { rawBody, corsOrigin, sendJson, is
       // Tandai attempt gagal & bebaskan activeOrderId agar pengguna bisa mencoba ulang dengan bersih
       const failIso = new Date().toISOString();
       await db.runTransaction(async (tx) => {
+        const bSnap = await tx.get(billRef);
         tx.update(p9Doc(db, 'payments', preCheck.orderId), {
           status: 'failed',
           failureReason: gatewayErr.message || 'Gagal menghubungi Midtrans Sandbox.',
           updatedAt: failIso,
         });
-        const bSnap = await tx.get(billRef);
         if (bSnap.exists && bSnap.data()?.activeOrderId === preCheck.orderId) {
           tx.update(billRef, { activeOrderId: null, updatedAt: failIso });
         }

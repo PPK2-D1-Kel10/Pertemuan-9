@@ -170,7 +170,7 @@ async function callMidtransCreateSnap({ orderId, grossAmount, billData, studentN
         id: billData.sessionId || 'fine',
         price: Math.trunc(grossAmount),
         quantity: 1,
-        name: `Denda Keterlambatan ${String(billData.practicumName || 'Praktikum').slice(0, 32)}`,
+        name: `Denda ${String(billData.practicumName || 'Praktikum')}`.slice(0, 48),
       },
     ],
     customer_details: {

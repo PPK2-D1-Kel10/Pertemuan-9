@@ -1,7 +1,7 @@
 /**
  * Seed data demo Pertemuan-9 KHUSUS Firebase Emulator (Auth + Firestore).
- * Script ini menolak berjalan jika FIRESTORE_EMULATOR_HOST atau FIREBASE_AUTH_EMULATOR_HOST
- * tidak diset, sehingga TIDAK PERNAH menyentuh project Cloud zerovaapp.
+ * Menolak berjalan jika FIRESTORE_EMULATOR_HOST atau FIREBASE_AUTH_EMULATOR_HOST tidak diset,
+ * sehingga TIDAK PERNAH menyentuh project Cloud zerovaapp.
  */
 'use strict';
 
@@ -25,18 +25,29 @@ const p9Root = db.collection('pertemuan9Data').doc('app');
 
 async function ensureEmulatorUser({ email, password, displayName }) {
   try {
-    const existing = await auth.getUserByEmail(email);
-    return existing;
+    return await auth.getUserByEmail(email);
   } catch {
     return auth.createUser({ email, password, displayName });
   }
+}
+
+function formatWibClock(ms) {
+  const d = new Date(ms + 7 * 60 * 60 * 1000);
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function formatWibDate(ms) {
+  const d = new Date(ms + 7 * 60 * 60 * 1000);
+  return d.toISOString().slice(0, 10);
 }
 
 async function seed() {
   const now = Date.now();
   const isoNow = new Date(now).toISOString();
 
-  // Password khusus emulator lokal — BUKAN kredensial Cloud
+  // Password khusus emulator lokal (BUKAN kredensial Cloud)
   const demoPass = process.env.P9_EMULATOR_DEMO_PASSWORD || 'EmulatorDemo#2026';
 
   const aslabUser = await ensureEmulatorUser({
@@ -82,13 +93,16 @@ async function seed() {
     createdAt: isoNow,
   });
 
-  // Course & 2 Laboratories (contoh demo — bukan kebijakan resmi kampus)
   const courseId = 'course_ppk_s4';
+  const courseName = 'Praktikum Pengembangan Perangkat Lunak (Demo)';
   batch.set(p9Root.collection('courses').doc(courseId), {
     id: courseId,
     code: 'PPK-S4',
-    name: 'Praktikum Pengembangan Perangkat Lunak (Demo)',
-    ownerAslabId: aslabUser.uid,
+    name: courseName,
+    semester: 'Ganjil 2026/2027',
+    aslabUid: aslabUser.uid,
+    aslabName: aslabUser.displayName,
+    isActive: true,
     createdAt: isoNow,
     updatedAt: isoNow,
   });
@@ -99,7 +113,7 @@ async function seed() {
     id: labAId,
     labCode: 'LAB-PPK-A',
     courseId,
-    courseName: 'Praktikum Pengembangan Perangkat Lunak (Demo)',
+    courseName,
     name: 'Lab PPK A (Contoh Demo)',
     locationName: 'Ruang Lab Contoh A (Sesuaikan via Lokasi Saya)',
     latitude: -7.0518,
@@ -108,7 +122,7 @@ async function seed() {
     maxAccuracyMeters: 50,
     gracePeriodMinutes: 10,
     lateFineAmount: 5000,
-    ownerAslabId: aslabUser.uid,
+    aslabUid: aslabUser.uid,
     isActive: true,
     createdAt: isoNow,
     updatedAt: isoNow,
@@ -117,7 +131,7 @@ async function seed() {
     id: labBId,
     labCode: 'LAB-PPK-B',
     courseId,
-    courseName: 'Praktikum Pengembangan Perangkat Lunak (Demo)',
+    courseName,
     name: 'Lab PPK B (Contoh Demo)',
     locationName: 'Ruang Lab Contoh B (Sesuaikan via Lokasi Saya)',
     latitude: -7.0522,
@@ -126,98 +140,204 @@ async function seed() {
     maxAccuracyMeters: 50,
     gracePeriodMinutes: 10,
     lateFineAmount: 5000,
-    ownerAslabId: aslabUser.uid,
+    aslabUid: aslabUser.uid,
     isActive: true,
     createdAt: isoNow,
     updatedAt: isoNow,
   });
 
-  // Memberships
-  batch.set(p9Root.collection('labMemberships').doc(`${labAId}__${asprakUser.uid}`), {
-    id: `${labAId}__${asprakUser.uid}`,
+  batch.set(p9Root.collection('labMemberships').doc(`${labAId}_${asprakUser.uid}`), {
+    id: `${labAId}_${asprakUser.uid}`,
     labId: labAId,
+    labName: 'Lab PPK A (Contoh Demo)',
     courseId,
-    userId: asprakUser.uid,
-    email: asprakUser.email,
-    name: asprakUser.displayName,
-    roleInLab: 'asprak',
+    courseName,
+    userUid: asprakUser.uid,
+    userName: asprakUser.displayName,
+    userEmail: asprakUser.email,
+    nim: '',
+    role: 'asprak',
     status: 'active',
-    assignedByAslabId: aslabUser.uid,
-    createdAt: isoNow,
+    assignedBy: aslabUser.uid,
+    assignedAt: isoNow,
     updatedAt: isoNow,
   });
-  batch.set(p9Root.collection('labMemberships').doc(`${labAId}__${praktikanUser.uid}`), {
-    id: `${labAId}__${praktikanUser.uid}`,
+  batch.set(p9Root.collection('labMemberships').doc(`${labAId}_${praktikanUser.uid}`), {
+    id: `${labAId}_${praktikanUser.uid}`,
     labId: labAId,
+    labName: 'Lab PPK A (Contoh Demo)',
     courseId,
-    userId: praktikanUser.uid,
-    email: praktikanUser.email,
-    name: praktikanUser.displayName,
+    courseName,
+    userUid: praktikanUser.uid,
+    userName: praktikanUser.displayName,
+    userEmail: praktikanUser.email,
     nim: '24060123120099',
-    roleInLab: 'praktikan',
+    role: 'praktikan',
     status: 'active',
-    assignedByAslabId: aslabUser.uid,
-    createdAt: isoNow,
+    assignedBy: aslabUser.uid,
+    assignedAt: isoNow,
     updatedAt: isoNow,
   });
 
-  // Demo Session A (Tepat Waktu: dimulai sekarang, grace 10 menit -> deadline +10 menit)
+  const makePolicy = () => ({
+    labId: labAId,
+    labName: 'Lab PPK A (Contoh Demo)',
+    locationName: 'Ruang Lab Contoh A (Sesuaikan via Lokasi Saya)',
+    labLatitude: -7.0518,
+    labLongitude: 110.4402,
+    radiusMeters: 75,
+    maxAccuracyMeters: 50,
+    gracePeriodMinutes: 10,
+    lateFineAmount: 5000,
+    frozenAt: isoNow,
+  });
+
+  // Demo A: Sesi Tepat Waktu
   const sessionOnTimeId = 'sess_demo_ontime';
-  const onTimeStart = new Date(now).toISOString();
-  const onTimeEnd = new Date(now + 90 * 60 * 1000).toISOString();
   batch.set(p9Root.collection('sessions').doc(sessionOnTimeId), {
     id: sessionOnTimeId,
+    classId: labAId,
+    className: 'Lab PPK A (Contoh Demo)',
+    practicumName: 'Demo A — Sesi Tepat Waktu (Tanpa Denda)',
     courseId,
-    courseName: 'Praktikum Pengembangan Perangkat Lunak (Demo)',
     labId: labAId,
     labName: 'Lab PPK A (Contoh Demo)',
-    title: 'Demo A — Sesi Tepat Waktu (Tanpa Denda)',
-    meetingNumber: 1,
-    date: onTimeStart.slice(0, 10),
-    scheduledStartAt: onTimeStart,
-    scheduledEndAt: onTimeEnd,
+    locationName: 'Ruang Lab Contoh A (Sesuaikan via Lokasi Saya)',
+    assistantUid: asprakUser.uid,
+    assistantName: asprakUser.displayName,
+    date: formatWibDate(now),
+    startTime: formatWibClock(now),
+    endTime: formatWibClock(now + 90 * 60 * 1000),
+    scheduledStartAt: new Date(now).toISOString(),
     status: 'open',
-    openedBy: asprakUser.uid,
-    openedAt: isoNow,
-    policySnapshot: {
-      locationName: 'Ruang Lab Contoh A (Sesuaikan via Lokasi Saya)',
-      latitude: -7.0518,
-      longitude: 110.4402,
-      radiusMeters: 75,
-      maxAccuracyMeters: 50,
-      gracePeriodMinutes: 10,
-      lateFineAmount: 5000,
-    },
+    labLatitude: -7.0518,
+    labLongitude: 110.4402,
+    radiusMeters: 75,
+    maxAccuracyMeters: 50,
+    gracePeriodMinutes: 10,
+    lateFineAmount: 5000,
+    policySnapshot: makePolicy(),
+    createdAt: isoNow,
+    updatedAt: isoNow,
+  });
+
+  // Demo B: Sesi Terlambat Realistis (scheduledStartAt 15 menit lalu -> lewat grace 10 menit)
+  const sessionLateId = 'sess_demo_late';
+  const lateStartMs = now - 15 * 60 * 1000;
+  batch.set(p9Root.collection('sessions').doc(sessionLateId), {
+    id: sessionLateId,
+    classId: labAId,
+    className: 'Lab PPK A (Contoh Demo)',
+    practicumName: 'Demo B — Sesi Terlambat (Otomatis Denda Rp5.000)',
+    courseId,
+    labId: labAId,
+    labName: 'Lab PPK A (Contoh Demo)',
+    locationName: 'Ruang Lab Contoh A (Sesuaikan via Lokasi Saya)',
+    assistantUid: asprakUser.uid,
+    assistantName: asprakUser.displayName,
+    date: formatWibDate(lateStartMs),
+    startTime: formatWibClock(lateStartMs),
+    endTime: formatWibClock(lateStartMs + 90 * 60 * 1000),
+    scheduledStartAt: new Date(lateStartMs).toISOString(),
+    status: 'open',
+    labLatitude: -7.0518,
+    labLongitude: 110.4402,
+    radiusMeters: 75,
+    maxAccuracyMeters: 50,
+    gracePeriodMinutes: 10,
+    lateFineAmount: 5000,
+    policySnapshot: makePolicy(),
+    createdAt: isoNow,
+    updatedAt: isoNow,
+  });
+
+  // Demo C: Sesi dengan Presensi Terlambat + Tagihan Rp5.000 Unpaid + Notifikasi Siap Bayar Midtrans Sandbox
+  const sessionBillDemoId = 'sess_demo_fine_ready';
+  const billStartMs = now - 30 * 60 * 1000;
+  const demoAttId = `${sessionBillDemoId}_${praktikanUser.uid}`;
+  const demoBillId = `bill_${sessionBillDemoId}_${praktikanUser.uid}`;
+  const demoNotifId = `notif_bill_${demoBillId}`;
+
+  batch.set(p9Root.collection('sessions').doc(sessionBillDemoId), {
+    id: sessionBillDemoId,
+    classId: labAId,
+    className: 'Lab PPK A (Contoh Demo)',
+    practicumName: 'Demo C — Pembayaran Denda Midtrans Sandbox',
+    courseId,
+    labId: labAId,
+    labName: 'Lab PPK A (Contoh Demo)',
+    locationName: 'Ruang Lab Contoh A (Sesuaikan via Lokasi Saya)',
+    assistantUid: asprakUser.uid,
+    assistantName: asprakUser.displayName,
+    date: formatWibDate(billStartMs),
+    startTime: formatWibClock(billStartMs),
+    endTime: formatWibClock(billStartMs + 90 * 60 * 1000),
+    scheduledStartAt: new Date(billStartMs).toISOString(),
+    status: 'open',
+    labLatitude: -7.0518,
+    labLongitude: 110.4402,
+    radiusMeters: 75,
+    maxAccuracyMeters: 50,
+    gracePeriodMinutes: 10,
+    lateFineAmount: 5000,
+    policySnapshot: makePolicy(),
+    createdAt: isoNow,
+    updatedAt: isoNow,
+  });
+
+  batch.set(p9Root.collection('attendance').doc(demoAttId), {
+    id: demoAttId,
+    sessionId: sessionBillDemoId,
+    courseId,
+    labId: labAId,
+    studentUid: praktikanUser.uid,
+    studentId: '24060123120099',
+    studentName: praktikanUser.displayName,
+    studentEmail: praktikanUser.email,
+    attendanceStatus: 'present',
+    punctualityStatus: 'late',
+    lateDurationSeconds: 300,
+    fineBillId: demoBillId,
+    attendanceTime: `${formatWibClock(billStartMs + 15 * 60 * 1000)}:00 WIB`,
+    distanceMeters: 12,
+    accuracyMeters: 15,
     createdAt: isoNow,
   });
 
-  // Demo Session B (Terlambat Realistis: scheduledStartAt 15 menit lalu, grace 10 menit -> sudah lewat batas!)
-  const sessionLateId = 'sess_demo_late';
-  const lateStart = new Date(now - 15 * 60 * 1000).toISOString();
-  const lateEnd = new Date(now + 75 * 60 * 1000).toISOString();
-  batch.set(p9Root.collection('sessions').doc(sessionLateId), {
-    id: sessionLateId,
+  batch.set(p9Root.collection('bills').doc(demoBillId), {
+    id: demoBillId,
+    studentUid: praktikanUser.uid,
+    studentName: praktikanUser.displayName,
+    studentEmail: praktikanUser.email,
+    studentNim: '24060123120099',
+    sessionId: sessionBillDemoId,
+    attendanceId: demoAttId,
     courseId,
-    courseName: 'Praktikum Pengembangan Perangkat Lunak (Demo)',
     labId: labAId,
+    practicumName: 'Demo C — Pembayaran Denda Midtrans Sandbox',
     labName: 'Lab PPK A (Contoh Demo)',
-    title: 'Demo B — Sesi Terlambat (Otomatis Tagihan Denda Rp5.000)',
-    meetingNumber: 2,
-    date: lateStart.slice(0, 10),
-    scheduledStartAt: lateStart,
-    scheduledEndAt: lateEnd,
-    status: 'open',
-    openedBy: asprakUser.uid,
-    openedAt: isoNow,
-    policySnapshot: {
-      locationName: 'Ruang Lab Contoh A (Sesuaikan via Lokasi Saya)',
-      latitude: -7.0518,
-      longitude: 110.4402,
-      radiusMeters: 75,
-      maxAccuracyMeters: 50,
-      gracePeriodMinutes: 10,
-      lateFineAmount: 5000,
-    },
+    sessionDate: formatWibDate(billStartMs),
+    lateDurationSeconds: 300,
+    gracePeriodMinutes: 10,
+    amount: 5000,
+    status: 'unpaid',
+    activeOrderId: null,
+    paidAt: null,
+    paidOrderId: null,
+    createdAt: isoNow,
+    updatedAt: isoNow,
+  });
+
+  batch.set(p9Root.collection('notifications').doc(demoNotifId), {
+    id: demoNotifId,
+    recipientUid: praktikanUser.uid,
+    type: 'bill_created',
+    title: 'Tagihan Denda Keterlambatan Terbentuk',
+    message: 'Presensi terlambat pada Demo C — Pembayaran Denda Midtrans Sandbox. Tagihan Rp5.000 (contoh demo).',
+    billId: demoBillId,
+    paymentId: null,
+    isRead: false,
+    readAt: null,
     createdAt: isoNow,
   });
 
@@ -227,7 +347,7 @@ async function seed() {
   console.log('  Aslab     :', aslabUser.email);
   console.log('  Asprak    :', asprakUser.email);
   console.log('  Praktikan :', praktikanUser.email);
-  console.log('  Sesi Open :', sessionOnTimeId, '&', sessionLateId);
+  console.log('  Demo Bill :', demoBillId, '(Rp5.000, unpaid)');
 }
 
 seed().catch((err) => {

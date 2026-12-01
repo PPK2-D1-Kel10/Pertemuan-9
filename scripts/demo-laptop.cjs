@@ -43,6 +43,28 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
 (async () => {
+  const authEmuOpen = await isPortOpen('127.0.0.1', 9099);
+  const fsEmuOpen = await isPortOpen('127.0.0.1', 8080);
+  const useEmulator =
+    Boolean(process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST) ||
+    (authEmuOpen && fsEmuOpen && !process.env.GOOGLE_APPLICATION_CREDENTIALS);
+
+  const sharedEnv = {
+    ...process.env,
+    EXPO_NO_TELEMETRY: '1',
+    ...(useEmulator
+      ? {
+          FIRESTORE_EMULATOR_HOST: process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080',
+          FIREBASE_AUTH_EMULATOR_HOST: process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099',
+          EXPO_PUBLIC_USE_FIREBASE_EMULATOR: 'true',
+        }
+      : {}),
+  };
+
+  if (useEmulator) {
+    console.log('[demo:laptop] Mode Firebase Emulator terdeteksi aktif (Auth :9099, Firestore :8080).');
+  }
+
   const backendBusy = await isPortOpen('127.0.0.1', 3003);
   if (backendBusy) {
     console.log('[demo:laptop] Backend Pertemuan-9 sudah aktif di http://127.0.0.1:3003');
@@ -50,6 +72,7 @@ process.on('SIGTERM', shutdown);
     const backendProc = spawn(process.execPath, [path.join(__dirname, 'p9-backend-server.cjs')], {
       cwd: ROOT_DIR,
       stdio: 'inherit',
+      env: sharedEnv,
     });
     children.push(backendProc);
   }
@@ -66,7 +89,7 @@ process.on('SIGTERM', shutdown);
         cwd: ROOT_DIR,
         stdio: 'inherit',
         shell: isWin,
-        env: { ...process.env, EXPO_NO_TELEMETRY: '1' },
+        env: sharedEnv,
       }
     );
     children.push(webProc);

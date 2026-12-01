@@ -3,10 +3,16 @@ import {
   initializeAuth,
   getAuth,
   browserLocalPersistence,
+  connectAuthEmulator,
   type Auth,
   type Persistence,
 } from 'firebase/auth';
-import { getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
+import {
+  getFirestore,
+  initializeFirestore,
+  connectFirestoreEmulator,
+  type Firestore,
+} from 'firebase/firestore';
 
 // Safely resolve React Native Platform and AsyncStorage across Hermes and Node environments
 let Platform: any = null;
@@ -159,6 +165,22 @@ try {
   });
 } catch {
   db = getFirestore(app);
+}
+
+const USE_FIREBASE_EMULATOR =
+  String(process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATOR || '').trim().toLowerCase() === 'true';
+
+if (USE_FIREBASE_EMULATOR) {
+  const g = globalThis as Record<string, unknown>;
+  if (!g.__praktikuP9EmulatorsConnected) {
+    try {
+      connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+      connectFirestoreEmulator(db, '127.0.0.1', 8080);
+      g.__praktikuP9EmulatorsConnected = true;
+    } catch {
+      // Abaikan jika sudah terhubung pada fast refresh
+    }
+  }
 }
 
 export { app, auth, db, firebaseConfig };

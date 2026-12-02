@@ -1,3 +1,5 @@
+import { DateField, TimeField, ChoiceField } from '@/components/BookingFields';
+import { LAB_ROOMS, ROOM_UNAVAILABLE, roomUnavailable, todayWib, validateBooking } from '@/utils/booking';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -25,6 +27,8 @@ const filters = ['Semua', 'Belum Dibuka', 'Berlangsung', 'Selesai'] as const;
 export default function AssistantSessionScreen() {
   const { user, isAssistant } = useAuth();
   const [sessions, setSessions] = useState<PracticumSession[]>([]);
+  const [allSessions, setAllSessions] = useState<PracticumSession[]>([]);
+  const [availabilityReady, setAvailabilityReady] = useState(false);
   const [classes, setClasses] = useState<PracticumClass[]>([]);
   const [filter, setFilter] = useState<(typeof filters)[number]>('Semua');
   const [closingSessionId, setClosingSessionId] = useState<string | null>(null);
@@ -34,9 +38,9 @@ export default function AssistantSessionScreen() {
   const [formModalVisible, setFormModalVisible] = useState(false);
   const [editingSession, setEditingSession] = useState<PracticumSession | null>(null);
   const [selectedClassId, setSelectedClassId] = useState('');
-  const [sessionDate, setSessionDate] = useState('2026-11-26');
-  const [startTime, setStartTime] = useState('08:00');
-  const [endTime, setEndTime] = useState('10:00');
+  const [sessionDate, setSessionDate] = useState(todayWib());
+  const [startTime, setStartTime] = useState('');
+  const [endTime, setEndTime] = useState('');
 
   // Lab location config fields (no hardcoded UNDIP coordinates!)
   const [labName, setLabName] = useState('');
@@ -69,13 +73,18 @@ export default function AssistantSessionScreen() {
     return () => unsub();
   }, [user, isAssistant]);
 
+  useEffect(() => {
+    if (!user || !isAssistant) return;
+    return subscribeSessions(list => { setAllSessions(list); setAvailabilityReady(true); }, undefined, () => { setAvailabilityReady(false); setModalError('Gagal memuat ketersediaan ruangan. Coba lagi.'); });
+  }, [user, isAssistant]);
+
   const openCreateModal = () => {
     setEditingSession(null);
     setModalError('');
     setPendingLabCoords(null);
-    setSessionDate('2026-11-26');
-    setStartTime('08:00');
-    setEndTime('10:00');
+    setSessionDate(todayWib());
+    setStartTime('');
+    setEndTime('');
     setLabName('');
     setLabLatText('');
     setLabLonText('');
@@ -132,6 +141,12 @@ export default function AssistantSessionScreen() {
       return;
     }
 
+    try {
+      validateBooking({ date: sessionDate, startTime, endTime, labName });
+      if (!availabilityReady) throw new Error('Menunggu data ketersediaan ruangan.');
+      if (roomUnavailable(allSessions, sessionDate, startTime, endTime, labName, editingSession?.id)) throw new Error(ROOM_UNAVAILABLE);
+      if (!labLatText.trim() || !labLonText.trim()) throw new Error('Koordinat laboratorium wajib diisi.');
+    } catch (error) { setModalError((error as Error).message); return; }
     const parsedLat = Number(labLatText.trim());
     const parsedLon = Number(labLonText.trim());
     const parsedRadius = Number(radiusText.trim() || DEFAULT_RADIUS_METERS);
@@ -326,7 +341,7 @@ export default function AssistantSessionScreen() {
               ) : null}
 
               <View style={ds.wrap}>
-                <Button label="Edit Jadwal/Lab" variant="secondary" onPress={() => openEditModal(session)} />
+                <Button label="Edit Jadwal/Lab" variant="secondary" disabled={!isScheduled} onPress={() => openEditModal(session)} />
                 <Button
                   label="Lihat Rekap"
                   variant="secondary"
@@ -374,9 +389,9 @@ export default function AssistantSessionScreen() {
           </View>
         ) : null}
 
-        <Input label="Tanggal Sesi (YYYY-MM-DD)" value={sessionDate} onChangeText={setSessionDate} placeholder="2026-11-26" />
-        <Input label="Waktu Mulai (WIB)" value={startTime} onChangeText={setStartTime} placeholder="08:00" />
-        <Input label="Waktu Selesai (WIB)" value={endTime} onChangeText={setEndTime} placeholder="10:00" />
+        <DateField label="Tanggal Sesi (WIB)" value={sessionDate} onChange={date => { setSessionDate(date); setStartTime(''); setEndTime(''); }} />
+        <TimeField label="Waktu Mulai (WIB)" date={sessionDate} value={startTime} onChange={time => { setStartTime(time); setEndTime(''); }} />
+        <TimeField label="Waktu Selesai (WIB)" date={sessionDate} value={endTime} after={startTime} disabled={!startTime} onChange={setEndTime} />
 
         <View style={ds.divider} />
         <Text style={ds.cardTitle}>Pengaturan Lokasi Laboratorium</Text>
@@ -384,13 +399,8 @@ export default function AssistantSessionScreen() {
           <AlertBanner type="info" message="Lokasi dan radius terkunci karena sesi sudah pernah dibuka." />
         ) : null}
 
-        <Input
-          label="Nama Laboratorium"
-          value={labName}
-          onChangeText={setLabName}
-          placeholder="Contoh: Lab Rekayasa Perangkat Lunak (DEMO)"
-          editable={labEditable}
-        />
+        <ChoiceField label="Laboratorium" value={labName} disabled={!labEditable || !availabilityReady} onChange={setLabName} onBlocked={setModalError} options={LAB_ROOMS.map(name => ({ value: name, unavailable: !!startTime && !!endTime && roomUnavailable(allSessions, sessionDate, startTime, endTime, name, editingSession?.id), reason: ROOM_UNAVAILABLE }))} />
+        {labName && startTime && endTime && roomUnavailable(allSessions, sessionDate, startTime, endTime, labName, editingSession?.id) ? <AlertBanner type="error" message={ROOM_UNAVAILABLE} /> : null}
 
         {labEditable ? (
           <Button
@@ -453,7 +463,7 @@ export default function AssistantSessionScreen() {
           label={editingSession ? 'Simpan Perubahan' : 'Simpan Sesi Praktikum'}
           onPress={handleSaveSession}
           loading={submitting}
-          disabled={submitting || (!editingSession && !classes.length)}
+          disabled={submitting || !availabilityReady || (!editingSession && !classes.length)}
         />
       </AppModal>
 

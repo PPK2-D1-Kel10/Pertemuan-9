@@ -134,6 +134,21 @@ service cloud.firestore {
     // Presensi wajib melalui backend tervalidasi lokasi; Praktikan dilarang bypass
     // =========================================================================
     match /pertemuan8Data/app {
+      match /roomBookings/{bookingId} {
+        function validChange() {
+          let id = request.resource.data.changedSessionId;
+          let path = /databases/$(database)/documents/pertemuan8Data/app/sessions/$(id);
+          let oldEntries = resource == null ? {} : resource.data.reservations;
+          return id is string
+            && request.resource.data.reservations.diff(oldEntries).affectedKeys().hasOnly([id])
+            && ((exists(path) && get(path).data.assistantUid == request.auth.uid)
+              || getAfter(path).data.assistantUid == request.auth.uid);
+        }
+        allow read: if isSignedIn();
+        allow create, update: if isP8Assistant() && request.resource.data.reservations is map && validChange();
+        allow delete: if false;
+      }
+
       match /laboratories/{labId} {
         allow read: if isSignedIn();
         allow create, update: if isAslab()

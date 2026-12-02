@@ -1,10 +1,9 @@
+import { saveBookedSession, deleteBookedSession } from '@/services/bookingService';
 import {
   doc,
   getDoc,
   getDocs,
-  setDoc,
   updateDoc,
-  deleteDoc,
   query,
   where,
   onSnapshot,
@@ -74,7 +73,7 @@ export async function createSession(data: {
   }
 
   const sessionRef = doc(getP8Collection('sessions'));
-  await setDoc(sessionRef, {
+  await saveBookedSession(sessionRef, {
     classId: data.classId,
     className: data.className,
     practicumName: data.practicumName,
@@ -91,7 +90,7 @@ export async function createSession(data: {
     maxAccuracyMeters: labCheck.maxAccuracyMeters,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-  });
+  }, false);
 
   return sessionRef.id;
 }
@@ -144,10 +143,7 @@ export async function updateSession(
     }
   }
 
-  await updateDoc(sessionRef, {
-    ...data,
-    updatedAt: serverTimestamp(),
-  });
+  await saveBookedSession(sessionRef, { ...current, ...data, updatedAt: serverTimestamp() }, true);
 }
 
 export async function deleteSession(sessionId: string): Promise<void> {
@@ -163,7 +159,7 @@ export async function deleteSession(sessionId: string): Promise<void> {
     throw new Error('Sesi tidak dapat dihapus karena memiliki pengajuan izin praktikan.');
   }
 
-  await deleteDoc(getP8Doc('sessions', sessionId));
+  await deleteBookedSession(getP8Doc('sessions', sessionId));
 }
 
 export async function openSession(sessionId: string): Promise<void> {

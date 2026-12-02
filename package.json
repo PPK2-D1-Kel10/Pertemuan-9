@@ -1,5 +1,5 @@
 {
-  "name": "praktiku-pertemuan8",
+  "name": "praktiku-pertemuan9",
   "main": "expo-router/entry",
   "version": "1.0.0",
   "dependencies": {
@@ -19,13 +19,15 @@
     "expo-linking": "~57.0.13",
     "expo-location": "~57.0.24",
     "expo-router": "~57.0.29",
-    "expo-sharing": "~57.0.24",
+    "expo-sharing": "~57.0.27",
     "expo-splash-screen": "~57.0.10",
     "expo-status-bar": "~57.0.1",
     "expo-symbols": "~57.0.3",
     "expo-system-ui": "~57.0.4",
     "expo-web-browser": "~57.0.3",
     "firebase": "^13.2.0",
+    "firebase-admin": "^14.5.1",
+    "papaparse": "^5.7.1",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
@@ -37,6 +39,7 @@
     "react-native-worklets": "0.10.1"
   },
   "devDependencies": {
+    "@types/papaparse": "^5.5.2",
     "@types/react": "~19.2.2",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~57.0.2",
@@ -45,22 +48,22 @@
   "scripts": {
     "start": "expo start",
     "demo:laptop": "node scripts/demo-laptop.cjs",
+    "backend:p9": "node scripts/p9-backend-server.cjs",
     "backend:p8": "node scripts/p8-backend-server.cjs",
-    "ai:proxy": "node scripts/p8-backend-server.cjs",
+    "ai:proxy": "node scripts/p9-backend-server.cjs",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web --port 8082",
+    "web": "expo start --web --port 8083",
     "lint": "expo lint",
     "test:demo": "node scripts/test-demo-state.cjs",
     "test:location": "node scripts/test-location-validation.cjs",
-    "test:p8": "node scripts/test-p8-backend.cjs",
-    "test:emulator": "node scripts/test-p8-emulator.cjs",
+    "test:p9:unit": "node scripts/test-p9-unit.cjs",
+    "test:p9:emulator": "node scripts/test-p9-emulator-rules.cjs",
+    "test:p9:backend": "node scripts/test-p9-backend-e2e.cjs",
     "test:sprint2": "node scripts/test-sprint2.cjs",
-    "test:integration": "node scripts/test-firestore-integration.cjs",
-    "seed": "node scripts/seed-demo-data.cjs",
-    "test:sprint4": "node scripts/test-sprint4.cjs",
-    "test:sprint4:rules": "node scripts/test-sprint4-rules.cjs"
+    "seed:p9:emulator": "node scripts/seed-p9-emulator.cjs",
+    "test:booking": "node scripts/test-booking.cjs"
   },
   "private": true
 }

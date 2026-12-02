@@ -19,6 +19,7 @@ import { academicTheme } from '@/styles/theme';
 import type { AttendanceRecord, PracticumSession } from '@/types';
 import { getSessionStatusLabel } from '@/types';
 import { formatAttendanceTime } from '@/utils/attendanceValidation';
+import { formatRupiah } from '@/utils/latenessAndFine';
 import {
   DEFAULT_MAX_ACCURACY_METERS,
   DEFAULT_RADIUS_METERS,
@@ -29,7 +30,7 @@ export default function LocationAttendanceScreen() {
   const { sessionId: rawSessionId } = useLocalSearchParams<{ sessionId?: string | string[] }>();
   const sessionId = Array.isArray(rawSessionId) ? rawSessionId[0] : rawSessionId || '';
 
-  const { user, isStudent } = useAuth();
+  const { user, isPraktikan } = useAuth();
   const [session, setSession] = useState<PracticumSession | null>(null);
   const [loadingSession, setLoadingSession] = useState(true);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
@@ -43,15 +44,14 @@ export default function LocationAttendanceScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [submitSuccess, setSubmitSuccess] = useState('');
+  const [createdBillId, setCreatedBillId] = useState<string | null>(null);
 
   useEffect(() => {
     void checkForegroundLocationPermission().then(setPermissionStatus);
   }, []);
 
   useEffect(() => {
-    if (!user || !sessionId) {
-      return;
-    }
+    if (!user || !sessionId) return;
     const unsub = subscribeSessionDetail(
       sessionId,
       (liveSession) => {
@@ -65,15 +65,15 @@ export default function LocationAttendanceScreen() {
 
   useEffect(() => {
     if (!user || !sessionId) return;
-    const unsub = subscribeSessionAttendance(sessionId, (list) => setAttendanceRecords(list));
+    const unsub = subscribeSessionAttendance(sessionId, setAttendanceRecords);
     return () => unsub();
   }, [user, sessionId]);
 
   useEffect(() => {
     if (!user || !sessionId) return;
     const unsub = subscribeStudentLeaveRequests(user.uid, (leaves) => {
-      const approved = leaves.find((l) => l.sessionId === sessionId && l.status === 'approved');
-      setMyLeaveApproved(Boolean(approved));
+      const match = leaves.find((l) => l.sessionId === sessionId && l.status === 'approved');
+      setMyLeaveApproved(Boolean(match));
     });
     return () => unsub();
   }, [user, sessionId]);
@@ -83,9 +83,9 @@ export default function LocationAttendanceScreen() {
     setLocationError('');
     setSubmitError('');
     try {
-      const pos = await requestAndGetCurrentLocation();
-      setPermissionStatus(pos.permissionStatus);
-      setReading(pos);
+      const loc = await requestAndGetCurrentLocation();
+      setReading(loc);
+      setPermissionStatus(loc.permissionStatus);
     } catch (err: any) {
       if (err?.code === 'permission_denied') {
         setPermissionStatus('denied');
@@ -124,6 +124,8 @@ export default function LocationAttendanceScreen() {
 
   const radiusMeters = session.radiusMeters ?? DEFAULT_RADIUS_METERS;
   const maxAccuracyMeters = session.maxAccuracyMeters ?? DEFAULT_MAX_ACCURACY_METERS;
+  const graceMinutes = session.gracePeriodMinutes ?? 10;
+  const fineAmount = session.lateFineAmount ?? 5000;
 
   const locValidation = reading
     ? validateLocationForAttendance({
@@ -140,7 +142,7 @@ export default function LocationAttendanceScreen() {
 
   const canConfirm =
     Boolean(user) &&
-    isStudent &&
+    isPraktikan &&
     isOpen &&
     !myRecord &&
     !myLeaveApproved &&
@@ -154,6 +156,7 @@ export default function LocationAttendanceScreen() {
     setSubmitting(true);
     setSubmitError('');
     setSubmitSuccess('');
+    setCreatedBillId(null);
     try {
       const saved = await recordAttendanceWithLocation({
         sessionId: session.id,
@@ -162,36 +165,37 @@ export default function LocationAttendanceScreen() {
         accuracyMeters: reading.accuracyMeters,
         timestampMs: reading.timestampMs,
       });
-      setSubmitSuccess(
-        `Kehadiran berhasil disimpan pada ${saved.attendanceTime} (jarak ${saved.distanceMeters} m).`
-      );
+      if (saved.punctualityStatus === 'late' && saved.bill) {
+        setCreatedBillId(saved.bill.id);
+        setSubmitSuccess(
+          `Kehadiran tercatat TERLAMBAT (+${saved.lateDurationSeconds} dtk) pada ${saved.attendanceTime}. Tagihan denda ${formatRupiah(saved.bill.amount)} telah dibuat otomatis.`
+        );
+      } else {
+        setSubmitSuccess(
+          `Kehadiran tercatat TEPAT WAKTU pada ${saved.attendanceTime} (jarak ${saved.distanceMeters} m, tanpa denda).`
+        );
+      }
     } catch (err: any) {
-      setSubmitError(err?.message || 'Presensi belum tersimpan. Periksa koneksi internet dan coba kembali.');
+      setSubmitError(err?.message || 'Presensi belum tersimpan. Periksa koneksi dan coba kembali.');
     } finally {
       setSubmitting(false);
     }
   };
 
   const permLabel =
-    permissionStatus === 'granted'
-      ? 'Diizinkan'
-      : permissionStatus === 'denied'
-        ? 'Ditolak'
-        : 'Belum Diminta';
-
+    permissionStatus === 'granted' ? 'Diizinkan' : permissionStatus === 'denied' ? 'Ditolak' : 'Belum Diminta';
   const lastUpdatedText = reading ? `${formatAttendanceTime(new Date(reading.timestampMs))} WIB` : 'Belum diperiksa';
   const distanceText =
     locValidation && typeof locValidation.distanceMeters === 'number'
       ? `${locValidation.distanceMeters.toFixed(1)} meter`
       : '-';
-  const accuracyText = reading ? `±${Math.round(reading.accuracyMeters)} meter (batas ${maxAccuracyMeters} m)` : '-';
+  const accuracyText = reading ? `±${Math.round(reading.accuracyMeters)} m (maks ${maxAccuracyMeters} m)` : '-';
 
   return (
     <Screen
       title="Presensi Berbasis Lokasi"
-      subtitle="Validasi lokasi perangkat terhadap titik laboratorium sebelum mencatat kehadiran."
+      subtitle="Validasi lokasi perangkat, waktu server, grace period keterlambatan, dan tagihan denda otomatis."
     >
-      {/* Informasi Sesi & Laboratorium */}
       <Card>
         <View style={ds.sessionHeader}>
           <View style={ds.iconButton}>
@@ -199,59 +203,57 @@ export default function LocationAttendanceScreen() {
           </View>
           <View style={ds.grow}>
             <Text style={ds.cardTitle}>{session.practicumName}</Text>
-            <Text style={ds.small}>{session.className}</Text>
+            <Text style={ds.small}>{session.labName || session.className}</Text>
           </View>
           <SessionStatusBadge status={statusLabel} />
         </View>
-
         <View style={ds.divider} />
-
-        <View style={ds.wrap}>
-          <Text style={ds.small}>
-            Tanggal: <Text style={{ fontWeight: '700', color: academicTheme.text }}>{session.date}</Text>
-          </Text>
-          <Text style={ds.small}>
-            Waktu: <Text style={{ fontWeight: '700', color: academicTheme.text }}>{session.startTime} - {session.endTime} WIB</Text>
-          </Text>
-        </View>
-        <View style={ds.wrap}>
-          <Text style={ds.small}>
-            Laboratorium: <Text style={{ fontWeight: '700', color: academicTheme.text }}>{session.labName || 'Belum Dikonfigurasi'}</Text>
-          </Text>
-          <Text style={ds.small}>
-            Radius Diizinkan: <Text style={{ fontWeight: '700', color: academicTheme.primary }}>{radiusMeters} meter</Text>
-          </Text>
-        </View>
+        <Text style={ds.small}>
+          Jadwal: {session.date} • {session.startTime} - {session.endTime} WIB
+        </Text>
+        <Text style={ds.small}>
+          Radius Lab: {radiusMeters} m • Grace Period: {graceMinutes} menit • Denda Terlambat: {formatRupiah(fineAmount)} (contoh kebijakan demo)
+        </Text>
       </Card>
 
-      {/* Status Kehadiran / Izin */}
       {myRecord ? (
         <AlertBanner
-          type="success"
-          message={`Kehadiran Anda sudah tercatat pada ${myRecord.attendanceTime}${typeof myRecord.distanceMeters === 'number' ? ` • Jarak ${myRecord.distanceMeters} m (Lokasi Terverifikasi)` : ''}.`}
+          type={myRecord.attendanceStatus === 'excused_absence' ? 'info' : myRecord.punctualityStatus === 'late' ? 'warning' : 'success'}
+          message={
+            myRecord.attendanceStatus === 'excused_absence'
+              ? 'Status Anda pada sesi ini adalah Izin Disetujui (excused_absence) tanpa denda keterlambatan.'
+              : myRecord.punctualityStatus === 'late'
+                ? `Tercatat Hadir TERLAMBAT (+${myRecord.lateDurationSeconds || 0} dtk) pada ${myRecord.attendanceTime} • Jarak ${myRecord.distanceMeters ?? '-'} m.`
+                : `Tercatat Hadir TEPAT WAKTU pada ${myRecord.attendanceTime} • Jarak ${myRecord.distanceMeters ?? '-'} m (Tanpa Denda).`
+          }
         />
       ) : null}
 
-      {submitSuccess && !myRecord ? <AlertBanner type="success" message={submitSuccess} /> : null}
+      {submitSuccess ? <AlertBanner type={createdBillId ? 'warning' : 'success'} message={submitSuccess} /> : null}
+      {createdBillId ? (
+        <Button
+          label="Lihat & Bayar Tagihan Denda"
+          onPress={() => router.push({ pathname: '/bills/[billId]', params: { billId: createdBillId } })}
+        />
+      ) : null}
 
       {myLeaveApproved ? (
         <AlertBanner
-          type="warning"
-          message="Anda memiliki izin yang disetujui pada sesi ini sehingga presensi tidak diperlukan."
+          type="info"
+          message="Izin Anda telah disetujui (excused_absence) tanpa denda sehingga presensi tidak diperlukan."
         />
       ) : null}
 
-      {!isStudent ? (
+      {!isPraktikan ? (
         <AlertBanner type="info" message="Halaman presensi mandiri hanya dapat digunakan oleh akun Praktikan." />
       ) : null}
 
       {isClosed ? (
-        <AlertBanner type="error" message="Sesi presensi sudah ditutup oleh Asisten." />
+        <AlertBanner type="error" message="Sesi presensi sudah ditutup oleh Asprak." />
       ) : !isOpen ? (
-        <AlertBanner type="warning" message="Sesi presensi belum dibuka oleh Asisten. Tunggu hingga status Berlangsung." />
+        <AlertBanner type="warning" message="Sesi presensi belum dibuka oleh Asprak." />
       ) : null}
 
-      {/* Panel Verifikasi Lokasi */}
       <Card>
         <View style={[ds.row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
           <Text style={ds.cardTitle}>Status Lokasi Perangkat</Text>
@@ -276,7 +278,7 @@ export default function LocationAttendanceScreen() {
             <Text style={[ds.cardTitle, { fontSize: 15 }]}>{accuracyText}</Text>
           </View>
           <View style={ds.stat}>
-            <Text style={ds.statLabel}>Terakhir Diperbarui</Text>
+            <Text style={ds.statLabel}>Diperbarui</Text>
             <Text style={[ds.cardTitle, { fontSize: 15 }]}>{lastUpdatedText}</Text>
           </View>
         </View>
@@ -291,17 +293,11 @@ export default function LocationAttendanceScreen() {
 
         {locationError ? <AlertBanner type="error" message={locationError} /> : null}
         {locValidation && !locValidation.valid ? <AlertBanner type="warning" message={locValidation.message} /> : null}
-        {locValidation && locValidation.valid ? (
-          <AlertBanner
-            type="success"
-            message={`Anda berada di dalam radius laboratorium (${locValidation.distanceMeters} m dari ${radiusMeters} m). Silakan tekan Konfirmasi Kehadiran.`}
-          />
-        ) : null}
         {submitError ? <AlertBanner type="error" message={submitError} /> : null}
 
         {Platform.OS === 'web' ? (
           <Text style={ds.small}>
-            Catatan Web: Geolocation bekerja langsung di localhost. Jika diakses dari jaringan/perangkat lain, wajib menggunakan HTTPS.
+            Catatan Web: Geolocation bekerja langsung di localhost. Akses lintas perangkat wajib HTTPS.
           </Text>
         ) : null}
 
@@ -315,22 +311,12 @@ export default function LocationAttendanceScreen() {
           />
           <Button
             label="Konfirmasi Kehadiran"
-            variant="primary"
             onPress={handleConfirmAttendance}
             loading={submitting}
             disabled={!canConfirm}
           />
         </View>
       </Card>
-
-      <View style={ds.wrap}>
-        <Button
-          label="Kembali ke Detail Sesi"
-          variant="secondary"
-          onPress={() => router.replace({ pathname: '/detail', params: { id: session.id } })}
-        />
-        <Button label="Ajukan Izin Praktikum" variant="secondary" onPress={() => router.push('/leave')} />
-      </View>
     </Screen>
   );
 }

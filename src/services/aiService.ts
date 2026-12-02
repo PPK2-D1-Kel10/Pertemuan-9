@@ -15,7 +15,20 @@ export type GeminiBackendHealth = {
   error?: string | null;
 };
 
-// Deteksi endpoint backend lokal Pertemuan-8 khusus Web laptop (tidak memaksa APK Android memakai localhost)
+export type P9BackendHealth = {
+  reachable: boolean;
+  firebaseReady: boolean;
+  firebaseMode: string;
+  locationValidationReady: boolean;
+  geminiConnected: boolean;
+  model: string | null;
+  midtransConnected: boolean;
+  midtransEnv: string;
+  webhookConfigured: boolean;
+  error?: string | null;
+};
+
+// Deteksi endpoint backend lokal Pertemuan-9 (port 3003) khusus Web laptop
 export function getBackendBaseUrl(): string | null {
   const configured = process.env.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_AI_API_URL;
   if (configured && configured.trim()) {
@@ -25,23 +38,33 @@ export function getBackendBaseUrl(): string | null {
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const host = window.location?.hostname;
     if (host === 'localhost' || host === '127.0.0.1') {
-      return 'http://127.0.0.1:3002';
+      return 'http://127.0.0.1:3003';
     }
   }
 
   return null;
 }
 
-// Periksa kesehatan backend AI dan status koneksi nyata Gemini API
-export async function checkGeminiBackendHealth(): Promise<GeminiBackendHealth> {
+export async function checkP9BackendHealth(): Promise<P9BackendHealth> {
   const baseUrl = getBackendBaseUrl();
   if (!baseUrl) {
-    return { connected: false, model: null, error: 'Mode non-lokal' };
+    return {
+      reachable: false,
+      firebaseReady: false,
+      firebaseMode: 'non_local',
+      locationValidationReady: false,
+      geminiConnected: false,
+      model: null,
+      midtransConnected: false,
+      midtransEnv: 'sandbox',
+      webhookConfigured: false,
+      error: 'Backend HTTPS belum dikonfigurasi pada perangkat ini (EXPO_PUBLIC_BACKEND_URL).',
+    };
   }
 
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
+    const timer = setTimeout(() => controller.abort(), 3500);
     const response = await fetch(`${baseUrl}/health`, {
       method: 'GET',
       signal: controller.signal,
@@ -49,25 +72,63 @@ export async function checkGeminiBackendHealth(): Promise<GeminiBackendHealth> {
     clearTimeout(timer);
 
     if (!response.ok) {
-      return { connected: false, model: null, error: `HTTP ${response.status}` };
+      return {
+        reachable: false,
+        firebaseReady: false,
+        firebaseMode: 'error',
+        locationValidationReady: false,
+        geminiConnected: false,
+        model: null,
+        midtransConnected: false,
+        midtransEnv: 'sandbox',
+        webhookConfigured: false,
+        error: `HTTP ${response.status}`,
+      };
     }
+
     const data = await response.json();
     return {
-      connected: Boolean(data?.geminiConnected && data?.model),
+      reachable: true,
+      firebaseReady: Boolean(data?.firebaseReady),
+      firebaseMode: String(data?.firebaseMode || 'unknown'),
+      locationValidationReady: Boolean(data?.locationValidationReady),
+      geminiConnected: Boolean(data?.geminiConnected && data?.model),
       model: data?.model || null,
-      error: data?.error || null,
+      midtransConnected: Boolean(data?.midtransConnected),
+      midtransEnv: String(data?.midtransEnv || 'sandbox'),
+      webhookConfigured: Boolean(data?.webhookConfigured),
+      error: data?.firebaseError || null,
     };
   } catch {
-    return { connected: false, model: null, error: 'Backend proxy lokal belum aktif' };
+    return {
+      reachable: false,
+      firebaseReady: false,
+      firebaseMode: 'offline',
+      locationValidationReady: false,
+      geminiConnected: false,
+      model: null,
+      midtransConnected: false,
+      midtransEnv: 'sandbox',
+      webhookConfigured: false,
+      error: 'Backend lokal Pertemuan-9 (:3003) belum aktif.',
+    };
   }
 }
 
-// Heuristik lokal hanya digunakan sebagai fallback berlabel eksplisit [SIMULASI LOKAL]
+export async function checkGeminiBackendHealth(): Promise<GeminiBackendHealth> {
+  const h = await checkP9BackendHealth();
+  return {
+    connected: h.geminiConnected,
+    model: h.model,
+    error: h.error,
+  };
+}
+
 function classifyReasonLocally(reason: string): { category: string; confidence: number; explanation: string } {
   const lower = reason.toLowerCase();
   let baseCategory = 'Lain-lain';
   let confidence = 0.7;
-  let detail = 'Alasan memerlukan peninjauan manual langsung oleh asisten praktikum.';
+  let detail = 'Alasan memerlukan peninjauan manual langsung oleh Asprak.';
 
   if (lower.match(/sakit|demam|flu|batuk|puskesmas|rumah sakit|dokter|opname|tenggorokan|mual|muntah/)) {
     baseCategory = 'Sakit';
@@ -95,12 +156,8 @@ function classifyReasonLocally(reason: string): { category: string; confidence: 
 }
 
 /**
- * Klasifikasi alasan izin praktikan melalui backend proxy lokal tepercaya (Gemini API alternatif).
- *
- * Keamanan:
- * - Tidak menyimpan GEMINI_API_KEY di sisi klien (hanya di backend 127.0.0.1:3002).
- * - Mengirim hanya teks alasan izin dan leaveId beserta Firebase ID token terverifikasi.
- * - Kegagalan AI tidak pernah membatalkan pengajuan izin; keputusan mutlak ada pada Asisten.
+ * Klasifikasi alasan izin melalui backend Pertemuan-9 (:3003).
+ * Tidak mengirim PII, koordinat lokasi, ataupun data pembayaran ke Gemini.
  */
 export async function classifyLeaveReason(
   reason: string,
@@ -146,31 +203,23 @@ export async function classifyLeaveReason(
 
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      if (response.status === 503 && data?.status === 'unavailable') {
-        const localResult = classifyReasonLocally(cleanReason);
-        return {
-          ...localResult,
-          status: 'unavailable',
-        };
-      }
-      throw new Error(data?.error || `Backend AI proxy merespons HTTP ${response.status}`);
+      throw new Error(data?.error || `HTTP ${response.status}`);
     }
 
     return {
       category: data.category || 'Lain-lain',
-      confidence: typeof data.confidence === 'number' ? data.confidence : 0.85,
-      explanation: data.explanation || 'Dianalisis oleh Gemini AI (API alternatif).',
+      confidence: typeof data.confidence === 'number' ? data.confidence : 0.8,
+      explanation: data.explanation || 'Analisis Gemini AI berhasil.',
       status: 'success',
       persistedByBackend: Boolean(data.persistedByBackend),
       model: data.model,
     };
   } catch (err: any) {
-    console.warn('Komunikasi AI gagal, mengaktifkan fail-safe lokal:', err.message);
-    const localFallback = classifyReasonLocally(cleanReason);
+    const localResult = classifyReasonLocally(cleanReason);
     return {
-      ...localFallback,
-      status: 'failed',
-      explanation: `${localFallback.explanation} (Layanan Gemini AI gagal dijangkau; silakan verifikasi manual).`,
+      ...localResult,
+      explanation: `${localResult.explanation} (${err?.message || 'Backend tidak terjangkau'})`,
+      status: 'unavailable',
     };
   }
 }

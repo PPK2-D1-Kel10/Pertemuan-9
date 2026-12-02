@@ -1,13 +1,11 @@
-import { DateField, TimeField, ChoiceField } from '@/components/BookingFields';
-import { LAB_ROOMS, ROOM_UNAVAILABLE, roomUnavailable, todayWib, validateBooking } from '@/utils/booking';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { DateField, TimeField } from '@/components/BookingFields';
 import { SessionStatusBadge } from '@/components/SessionStatusBadge';
 import { AlertBanner, AppModal, Button, Card, EmptyState, Icon, Input, Screen } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
-import { subscribeClasses } from '@/services/classService';
-import { requestAndGetCurrentLocation } from '@/services/locationService';
+import { subscribeLaboratories, subscribeMyLabMemberships } from '@/services/labService';
 import {
   closeSession,
   createSession,
@@ -18,179 +16,170 @@ import {
 } from '@/services/sessionService';
 import { ds } from '@/styles/dashboard';
 import { academicTheme } from '@/styles/theme';
-import type { PracticumClass, PracticumSession } from '@/types';
+import type { LabMembership, Laboratory, PracticumSession } from '@/types';
 import { getSessionStatusLabel } from '@/types';
-import { DEFAULT_MAX_ACCURACY_METERS, DEFAULT_RADIUS_METERS } from '@/utils/locationValidation';
+import { ROOM_UNAVAILABLE, roomUnavailable, todayWib, validateBooking } from '@/utils/booking';
+import { formatRupiah } from '@/utils/latenessAndFine';
 
 const filters = ['Semua', 'Belum Dibuka', 'Berlangsung', 'Selesai'] as const;
 
 export default function AssistantSessionScreen() {
-  const { user, isAssistant } = useAuth();
+  const { user, profile, isAslab, isAsprak } = useAuth();
   const [sessions, setSessions] = useState<PracticumSession[]>([]);
   const [allSessions, setAllSessions] = useState<PracticumSession[]>([]);
   const [availabilityReady, setAvailabilityReady] = useState(false);
-  const [classes, setClasses] = useState<PracticumClass[]>([]);
+  const [labs, setLabs] = useState<Laboratory[]>([]);
+  const [memberships, setMemberships] = useState<LabMembership[]>([]);
   const [filter, setFilter] = useState<(typeof filters)[number]>('Semua');
   const [closingSessionId, setClosingSessionId] = useState<string | null>(null);
   const [deleteSessionItem, setDeleteSessionItem] = useState<PracticumSession | null>(null);
 
-  // Create/Edit session modal state
+  // Create/Edit session modal (terintegrasi dengan validasi room booking)
   const [formModalVisible, setFormModalVisible] = useState(false);
   const [editingSession, setEditingSession] = useState<PracticumSession | null>(null);
-  const [selectedClassId, setSelectedClassId] = useState('');
+  const [selectedLabId, setSelectedLabId] = useState('');
+  const [practicumName, setPracticumName] = useState('');
   const [sessionDate, setSessionDate] = useState(todayWib());
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
-
-  // Lab location config fields (no hardcoded UNDIP coordinates!)
-  const [labName, setLabName] = useState('');
-  const [labLatText, setLabLatText] = useState('');
-  const [labLonText, setLabLonText] = useState('');
-  const [radiusText, setRadiusText] = useState(String(DEFAULT_RADIUS_METERS));
-  const [maxAccText, setMaxAccText] = useState(String(DEFAULT_MAX_ACCURACY_METERS));
-
-  const [locatingLab, setLocatingLab] = useState(false);
-  const [pendingLabCoords, setPendingLabCoords] = useState<{ lat: number; lon: number; acc: number } | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [modalError, setModalError] = useState('');
 
   useEffect(() => {
-    if (!user || !isAssistant) return;
-    const unsub = subscribeSessions((list) => setSessions(list), user.uid);
-    return () => unsub();
-  }, [user, isAssistant]);
-
-  useEffect(() => {
-    if (!user || !isAssistant) return;
-    const unsub = subscribeClasses((list) => {
-      setClasses(list);
-      if (list.length) {
-        setSelectedClassId((prev) => prev || list[0].id);
+    if (!user || (!isAsprak && !isAslab)) return;
+    const u1 = subscribeSessions(setSessions, isAsprak ? user.uid : undefined);
+    const u2 = subscribeLaboratories(setLabs, isAslab ? user.uid : undefined);
+    const u3 = isAsprak ? subscribeMyLabMemberships(user.uid, setMemberships) : () => {};
+    const u4 = subscribeSessions(
+      (list) => {
+        setAllSessions(list);
+        setAvailabilityReady(true);
+      },
+      undefined,
+      () => {
+        setAvailabilityReady(false);
+        setModalError('Gagal memuat ketersediaan ruangan. Coba lagi.');
       }
-    }, user.uid);
-    return () => unsub();
-  }, [user, isAssistant]);
+    );
+    return () => {
+      u1();
+      u2();
+      u3();
+      u4();
+    };
+  }, [user, isAsprak, isAslab]);
 
-  useEffect(() => {
-    if (!user || !isAssistant) return;
-    return subscribeSessions(list => { setAllSessions(list); setAvailabilityReady(true); }, undefined, () => { setAvailabilityReady(false); setModalError('Gagal memuat ketersediaan ruangan. Coba lagi.'); });
-  }, [user, isAssistant]);
+  const allowedLabs = useMemo(() => {
+    if (isAslab) return labs;
+    const assignedLabIds = new Set(
+      memberships.filter((m) => m.role === 'asprak' && m.status === 'active').map((m) => m.labId)
+    );
+    return labs.filter((l) => assignedLabIds.has(l.id));
+  }, [isAslab, labs, memberships]);
+
+  const selectedLab = allowedLabs.find((l) => l.id === selectedLabId) || allowedLabs[0] || null;
+  const activeLabName = editingSession ? editingSession.labName || selectedLab?.name || '' : selectedLab?.name || '';
+
+  if (!isAsprak && !isAslab) {
+    return (
+      <Screen title="Kelola Sesi Praktikum" subtitle="Kontrol sesi praktikum.">
+        <EmptyState message="Kontrol sesi hanya tersedia untuk Asprak dan Aslab." />
+      </Screen>
+    );
+  }
 
   const openCreateModal = () => {
     setEditingSession(null);
     setModalError('');
-    setPendingLabCoords(null);
+    setSelectedLabId(allowedLabs[0]?.id || '');
+    setPracticumName('');
     setSessionDate(todayWib());
     setStartTime('');
     setEndTime('');
-    setLabName('');
-    setLabLatText('');
-    setLabLonText('');
-    setRadiusText(String(DEFAULT_RADIUS_METERS));
-    setMaxAccText(String(DEFAULT_MAX_ACCURACY_METERS));
     setFormModalVisible(true);
   };
 
   const openEditModal = (session: PracticumSession) => {
     setEditingSession(session);
     setModalError('');
-    setPendingLabCoords(null);
-    setSelectedClassId(session.classId);
+    setSelectedLabId(session.labId || '');
+    setPracticumName(session.practicumName);
     setSessionDate(session.date);
     setStartTime(session.startTime);
     setEndTime(session.endTime);
-    setLabName(session.labName || '');
-    setLabLatText(typeof session.labLatitude === 'number' ? String(session.labLatitude) : '');
-    setLabLonText(typeof session.labLongitude === 'number' ? String(session.labLongitude) : '');
-    setRadiusText(String(session.radiusMeters ?? DEFAULT_RADIUS_METERS));
-    setMaxAccText(String(session.maxAccuracyMeters ?? DEFAULT_MAX_ACCURACY_METERS));
     setFormModalVisible(true);
   };
 
-  const handleFetchAssistantLocation = async () => {
-    setLocatingLab(true);
-    setModalError('');
-    setPendingLabCoords(null);
-    try {
-      const pos = await requestAndGetCurrentLocation();
-      setPendingLabCoords({
-        lat: Number(pos.latitude.toFixed(6)),
-        lon: Number(pos.longitude.toFixed(6)),
-        acc: Math.round(pos.accuracyMeters),
-      });
-    } catch (err: any) {
-      setModalError(err?.message || 'Gagal mengambil lokasi perangkat Anda.');
-    } finally {
-      setLocatingLab(false);
-    }
-  };
-
-  const confirmApplyLabCoords = () => {
-    if (!pendingLabCoords) return;
-    setLabLatText(String(pendingLabCoords.lat));
-    setLabLonText(String(pendingLabCoords.lon));
-    setPendingLabCoords(null);
-  };
+  const isSelectedRoomBooked =
+    Boolean(activeLabName && sessionDate && startTime && endTime) &&
+    roomUnavailable(allSessions, sessionDate, startTime, endTime, activeLabName, editingSession?.id);
 
   const handleSaveSession = async () => {
     setModalError('');
-    if (!sessionDate.trim() || !startTime.trim() || !endTime.trim()) {
-      setModalError('Tanggal, waktu mulai, dan waktu selesai wajib diisi.');
+    if (!practicumName.trim() || !sessionDate.trim() || !startTime.trim() || !endTime.trim()) {
+      setModalError('Nama sesi praktikum, tanggal, waktu mulai, dan waktu selesai wajib diisi.');
       return;
     }
 
+    const allowedRoomNames = allowedLabs.map((l) => l.name);
+    if (editingSession?.labName && !allowedRoomNames.includes(editingSession.labName)) {
+      allowedRoomNames.push(editingSession.labName);
+    }
+
     try {
-      validateBooking({ date: sessionDate, startTime, endTime, labName });
-      if (!availabilityReady) throw new Error('Menunggu data ketersediaan ruangan.');
-      if (roomUnavailable(allSessions, sessionDate, startTime, endTime, labName, editingSession?.id)) throw new Error(ROOM_UNAVAILABLE);
-      if (!labLatText.trim() || !labLonText.trim()) throw new Error('Koordinat laboratorium wajib diisi.');
-    } catch (error) { setModalError((error as Error).message); return; }
-    const parsedLat = Number(labLatText.trim());
-    const parsedLon = Number(labLonText.trim());
-    const parsedRadius = Number(radiusText.trim() || DEFAULT_RADIUS_METERS);
-    const parsedAcc = Number(maxAccText.trim() || DEFAULT_MAX_ACCURACY_METERS);
+      validateBooking(
+        { date: sessionDate.trim(), startTime: startTime.trim(), endTime: endTime.trim(), labName: activeLabName },
+        Date.now(),
+        allowedRoomNames
+      );
+      if (!availabilityReady) {
+        throw new Error('Menunggu data ketersediaan ruangan.');
+      }
+      if (
+        roomUnavailable(
+          allSessions,
+          sessionDate.trim(),
+          startTime.trim(),
+          endTime.trim(),
+          activeLabName,
+          editingSession?.id
+        )
+      ) {
+        throw new Error(ROOM_UNAVAILABLE);
+      }
+    } catch (error: any) {
+      setModalError(error?.message || 'Jadwal ruangan tidak valid.');
+      return;
+    }
 
     setSubmitting(true);
     try {
       if (editingSession) {
-        const isScheduled = getSessionStatusLabel(editingSession.status) === 'Belum Dibuka';
         await updateSession(editingSession.id, {
+          practicumName: practicumName.trim(),
           date: sessionDate.trim(),
           startTime: startTime.trim(),
           endTime: endTime.trim(),
-          ...(isScheduled
-            ? {
-                labName: labName.trim(),
-                labLatitude: parsedLat,
-                labLongitude: parsedLon,
-                radiusMeters: parsedRadius,
-                maxAccuracyMeters: parsedAcc,
-              }
-            : {}),
         });
       } else {
-        const classObj = classes.find((c) => c.id === selectedClassId);
-        if (!classObj) {
-          setModalError('Pilih kelas praktikum terlebih dahulu.');
+        if (!selectedLab) {
+          setModalError('Belum ada laboratorium yang ditugaskan kepada Anda.');
           setSubmitting(false);
           return;
         }
         await createSession({
-          classId: classObj.id,
-          className: classObj.name,
-          practicumName: classObj.practicumName,
+          classId: selectedLab.id,
+          className: selectedLab.name,
+          practicumName: practicumName.trim(),
+          courseId: selectedLab.courseId,
+          labId: selectedLab.id,
           assistantUid: user?.uid || '',
-          assistantName: user?.displayName || 'Asisten',
+          assistantName: profile?.name || 'Asprak',
           date: sessionDate.trim(),
           startTime: startTime.trim(),
           endTime: endTime.trim(),
-          labName: labName.trim(),
-          labLatitude: parsedLat,
-          labLongitude: parsedLon,
-          radiusMeters: parsedRadius,
-          maxAccuracyMeters: parsedAcc,
         });
       }
       setFormModalVisible(false);
@@ -224,7 +213,6 @@ export default function AssistantSessionScreen() {
   const handleDeleteSession = async () => {
     if (!deleteSessionItem) return;
     setSubmitting(true);
-    setErrorMessage('');
     try {
       await deleteSession(deleteSessionItem.id);
       setDeleteSessionItem(null);
@@ -235,52 +223,44 @@ export default function AssistantSessionScreen() {
     }
   };
 
-  if (!isAssistant) {
-    return (
-      <Screen title="Kelola Sesi & Lokasi" subtitle="Kontrol sesi praktikum.">
-        <EmptyState message="Kontrol sesi hanya tersedia untuk Asisten Praktikum." />
-      </Screen>
-    );
-  }
-
   const filteredSessions = sessions.filter((s) => {
     if (filter === 'Semua') return true;
     return getSessionStatusLabel(s.status) === filter;
   });
 
-  const labEditable = !editingSession || getSessionStatusLabel(editingSession.status) === 'Belum Dibuka';
-
   return (
     <Screen
-      title="Kelola Sesi & Lokasi"
-      subtitle="Atur titik laboratorium, radius presensi, dan kontrol buka/tutup sesi secara real-time."
+      title="Pengelolaan Sesi Praktikum"
+      subtitle="Buka/tutup sesi dan booking jadwal ruangan pada laboratorium tugas Anda. Konfigurasi lokasi & denda dikelola oleh Aslab."
     >
       <View style={ds.stats}>
         <View style={ds.stat}>
-          <Text style={ds.statNumber}>{sessions.length}</Text>
-          <Text style={ds.statLabel}>Total Sesi Anda</Text>
+          <Text style={ds.statNumber}>{allowedLabs.length}</Text>
+          <Text style={ds.statLabel}>Lab Ditugaskan</Text>
         </View>
         <View style={ds.stat}>
           <Text style={ds.statNumber}>
-            {sessions.filter((s) => s.status === 'open' || s.status === 'Berlangsung').length}
+            {sessions.filter((s) => getSessionStatusLabel(s.status) === 'Berlangsung').length}
           </Text>
           <Text style={ds.statLabel}>Sesi Dibuka</Text>
         </View>
         <View style={[ds.stat, { justifyContent: 'center' }]}>
-          <Button label="+ Buat Sesi & Lokasi" onPress={openCreateModal} />
+          <Button label="+ Buat Sesi Baru" onPress={openCreateModal} disabled={allowedLabs.length === 0} />
         </View>
       </View>
+
+      {allowedLabs.length === 0 ? (
+        <AlertBanner
+          type="warning"
+          message="Anda belum ditugaskan ke laboratorium mana pun oleh Aslab. Hubungi Aslab untuk penugasan laboratorium."
+        />
+      ) : null}
 
       <View style={ds.filters}>
         {filters.map((item) => (
           <Pressable
             key={item}
-            accessibilityRole="button"
-            accessibilityState={{ selected: filter === item }}
-            onPress={() => {
-              setFilter(item);
-              setClosingSessionId(null);
-            }}
+            onPress={() => setFilter(item)}
             style={[ds.filter, filter === item && ds.filterActive]}
           >
             <Text style={[ds.filterText, filter === item && ds.filterActiveText]}>{item}</Text>
@@ -294,7 +274,6 @@ export default function AssistantSessionScreen() {
         filteredSessions.map((session) => {
           const statusLabel = getSessionStatusLabel(session.status);
           const isOpen = statusLabel === 'Berlangsung';
-          const isClosed = statusLabel === 'Selesai';
           const isScheduled = statusLabel === 'Belum Dibuka';
 
           return (
@@ -305,165 +284,143 @@ export default function AssistantSessionScreen() {
                 </View>
                 <View style={ds.grow}>
                   <Text style={ds.cardTitle}>{session.practicumName}</Text>
-                  <Text style={ds.small}>{session.className}</Text>
+                  <Text style={ds.small}>{session.labName || session.className}</Text>
                 </View>
                 <SessionStatusBadge status={statusLabel} />
               </View>
 
               <Text style={ds.small}>
-                {session.date} • {session.startTime} - {session.endTime} WIB
+                Jadwal: {session.date} • {session.startTime} - {session.endTime} WIB
               </Text>
               <Text style={ds.small}>
-                📍 {session.labName || 'Lab belum diatur'} • Radius {session.radiusMeters ?? DEFAULT_RADIUS_METERS}m • Akurasi maks {session.maxAccuracyMeters ?? DEFAULT_MAX_ACCURACY_METERS}m
+                Kebijakan Lab: Radius {session.radiusMeters ?? 100} m • Grace {session.gracePeriodMinutes ?? 10} mnt • Denda {formatRupiah(session.lateFineAmount ?? 5000)}
+                {session.policySnapshot ? ' (Terkunci Snapshot)' : ''}
               </Text>
 
-              {isScheduled ? (
-                <Button label="Buka Sesi Presensi" onPress={() => handleOpenSession(session.id)} />
-              ) : null}
-
-              {isOpen &&
-                (closingSessionId === session.id ? (
-                  <View style={ds.notice}>
-                    <Text style={ds.noticeText}>
-                      Tutup sesi {session.practicumName}? Praktikan tidak dapat presensi lagi setelah sesi ditutup.
-                    </Text>
-                    <View style={ds.wrap}>
-                      <Button label="Ya, Tutup Sesi" variant="danger" onPress={() => handleCloseSession(session.id)} />
-                      <Button label="Batal" variant="secondary" onPress={() => setClosingSessionId(null)} />
-                    </View>
-                  </View>
-                ) : (
-                  <Button label="Tutup Sesi Presensi" variant="danger" onPress={() => setClosingSessionId(session.id)} />
-                ))}
-
-              {isClosed ? (
-                <Text style={ds.small}>Sesi sudah ditutup permanen. Lokasi terkunci dan catatan tersimpan.</Text>
-              ) : null}
-
               <View style={ds.wrap}>
-                <Button label="Edit Jadwal/Lab" variant="secondary" disabled={!isScheduled} onPress={() => openEditModal(session)} />
+                {isScheduled ? (
+                  <>
+                    <Button label="Buka Sesi" onPress={() => handleOpenSession(session.id)} />
+                    <Button label="Edit Jadwal" variant="secondary" onPress={() => openEditModal(session)} />
+                    <Button label="Hapus" variant="danger" onPress={() => setDeleteSessionItem(session)} />
+                  </>
+                ) : null}
+
+                {isOpen ? (
+                  closingSessionId === session.id ? (
+                    <>
+                      <Button label="Konfirmasi Tutup Sesi" variant="danger" onPress={() => handleCloseSession(session.id)} />
+                      <Button label="Batal" variant="secondary" onPress={() => setClosingSessionId(null)} />
+                    </>
+                  ) : (
+                    <Button label="Tutup Sesi" variant="danger" onPress={() => setClosingSessionId(session.id)} />
+                  )
+                ) : null}
+
                 <Button
-                  label="Lihat Rekap"
+                  label="Rekap Presensi"
                   variant="secondary"
                   onPress={() => router.push({ pathname: '/history', params: { id: session.id } })}
                 />
-                {isScheduled ? (
-                  <Button label="Hapus" variant="danger" onPress={() => setDeleteSessionItem(session)} />
-                ) : null}
               </View>
             </Card>
           );
         })
       ) : (
-        <EmptyState message="Tidak ada sesi praktikum dengan status ini." />
+        <EmptyState message="Tidak ada sesi praktikum pada filter ini." />
       )}
 
-      {/* Modal Buat / Edit Sesi & Lokasi Laboratorium */}
+      {/* Modal Buat / Edit Jadwal Sesi dengan Validasi Booking Ruangan */}
       <AppModal
         visible={formModalVisible}
-        title={editingSession ? 'Edit Sesi & Lokasi Lab' : 'Buat Sesi Praktikum Baru'}
+        title={editingSession ? 'Edit Jadwal Sesi' : 'Buat Sesi Praktikum'}
         onClose={() => setFormModalVisible(false)}
       >
+        {modalError ? <AlertBanner type="error" message={modalError} /> : null}
+
         {!editingSession ? (
-          <View style={ds.loginField}>
-            <Text style={ds.loginLabel}>Pilih Kelas:</Text>
-            {classes.length ? (
-              classes.map((c) => (
-                <Pressable
-                  key={c.id}
-                  onPress={() => setSelectedClassId(c.id)}
-                  style={[
-                    ds.filter,
-                    { marginBottom: 6 },
-                    selectedClassId === c.id && ds.filterActive,
-                  ]}
-                >
-                  <Text style={[ds.filterText, selectedClassId === c.id && ds.filterActiveText]}>
-                    {c.practicumName} - {c.name}
-                  </Text>
-                </Pressable>
-              ))
-            ) : (
-              <AlertBanner type="warning" message="Belum ada kelas. Buat kelas di menu Kelola Kelas terlebih dahulu." />
-            )}
-          </View>
-        ) : null}
-
-        <DateField label="Tanggal Sesi (WIB)" value={sessionDate} onChange={date => { setSessionDate(date); setStartTime(''); setEndTime(''); }} />
-        <TimeField label="Waktu Mulai (WIB)" date={sessionDate} value={startTime} onChange={time => { setStartTime(time); setEndTime(''); }} />
-        <TimeField label="Waktu Selesai (WIB)" date={sessionDate} value={endTime} after={startTime} disabled={!startTime} onChange={setEndTime} />
-
-        <View style={ds.divider} />
-        <Text style={ds.cardTitle}>Pengaturan Lokasi Laboratorium</Text>
-        {!labEditable ? (
-          <AlertBanner type="info" message="Lokasi dan radius terkunci karena sesi sudah pernah dibuka." />
-        ) : null}
-
-        <ChoiceField label="Laboratorium" value={labName} disabled={!labEditable || !availabilityReady} onChange={setLabName} onBlocked={setModalError} options={LAB_ROOMS.map(name => ({ value: name, unavailable: !!startTime && !!endTime && roomUnavailable(allSessions, sessionDate, startTime, endTime, name, editingSession?.id), reason: ROOM_UNAVAILABLE }))} />
-        {labName && startTime && endTime && roomUnavailable(allSessions, sessionDate, startTime, endTime, labName, editingSession?.id) ? <AlertBanner type="error" message={ROOM_UNAVAILABLE} /> : null}
-
-        {labEditable ? (
-          <Button
-            label="Gunakan Lokasi Saya sebagai Titik Laboratorium"
-            variant="secondary"
-            onPress={handleFetchAssistantLocation}
-            loading={locatingLab}
-            disabled={locatingLab}
-          />
-        ) : null}
-
-        {pendingLabCoords ? (
-          <View style={ds.notice}>
-            <Text style={ds.noticeText}>
-              Konfirmasi: Apakah lokasi saat ini ({pendingLabCoords.lat}, {pendingLabCoords.lon}, akurasi ±{pendingLabCoords.acc}m) benar-benar titik lokasi laboratorium praktikum?
-            </Text>
-            <View style={ds.wrap}>
-              <Button label="Ya, Gunakan Koordinat Ini" onPress={confirmApplyLabCoords} />
-              <Button label="Batal" variant="secondary" onPress={() => setPendingLabCoords(null)} />
+          <View style={{ gap: 6 }}>
+            <Text style={ds.loginLabel}>Pilih Laboratorium Tugas:</Text>
+            <View style={ds.filters}>
+              {allowedLabs.map((l) => {
+                const unavailable =
+                  Boolean(sessionDate && startTime && endTime) &&
+                  roomUnavailable(allSessions, sessionDate, startTime, endTime, l.name);
+                return (
+                  <Pressable
+                    key={l.id}
+                    onPress={() => {
+                      if (unavailable) {
+                        setModalError(ROOM_UNAVAILABLE);
+                        return;
+                      }
+                      setSelectedLabId(l.id);
+                    }}
+                    style={[
+                      ds.filter,
+                      selectedLab?.id === l.id && ds.filterActive,
+                      unavailable && { opacity: 0.45 },
+                    ]}
+                  >
+                    <Text style={[ds.filterText, selectedLab?.id === l.id && ds.filterActiveText]}>
+                      {l.labCode} — {l.name}
+                      {unavailable ? ' (Terpakai)' : ''}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
         ) : null}
 
+        {selectedLab ? (
+          <AlertBanner
+            type="info"
+            message={`Kebijakan Lab (${selectedLab.name}): Radius ${selectedLab.radiusMeters} m, Grace ${selectedLab.gracePeriodMinutes} mnt, Denda ${formatRupiah(selectedLab.lateFineAmount)}. Hanya Aslab yang dapat mengubah kebijakan laboratorium.`}
+          />
+        ) : null}
+
         <Input
-          label="Latitude Laboratorium (-90 s/d 90)"
-          value={labLatText}
-          onChangeText={setLabLatText}
-          placeholder="Isi manual atau gunakan lokasi saya"
-          keyboardType="numeric"
-          editable={labEditable}
-        />
-        <Input
-          label="Longitude Laboratorium (-180 s/d 180)"
-          value={labLonText}
-          onChangeText={setLabLonText}
-          placeholder="Isi manual atau gunakan lokasi saya"
-          keyboardType="numeric"
-          editable={labEditable}
-        />
-        <Input
-          label="Radius Presensi (meter, default 100)"
-          value={radiusText}
-          onChangeText={setRadiusText}
-          placeholder="100"
-          keyboardType="numeric"
-          editable={labEditable}
-        />
-        <Input
-          label="Batas Akurasi Lokasi (meter, default 50)"
-          value={maxAccText}
-          onChangeText={setMaxAccText}
-          placeholder="50"
-          keyboardType="numeric"
-          editable={labEditable}
+          label="Nama Modul / Sesi Praktikum"
+          placeholder="Contoh: Modul 4 — Integrasi Payment"
+          value={practicumName}
+          onChangeText={setPracticumName}
         />
 
-        {modalError ? <AlertBanner type="error" message={modalError} /> : null}
+        <DateField
+          label="Tanggal Sesi (WIB)"
+          value={sessionDate}
+          onChange={(date) => {
+            setSessionDate(date);
+            setStartTime('');
+            setEndTime('');
+          }}
+        />
+        <TimeField
+          label="Waktu Mulai Terjadwal (WIB)"
+          date={sessionDate}
+          value={startTime}
+          onChange={(time) => {
+            setStartTime(time);
+            setEndTime('');
+          }}
+        />
+        <TimeField
+          label="Waktu Selesai (WIB)"
+          date={sessionDate}
+          value={endTime}
+          after={startTime}
+          disabled={!startTime}
+          onChange={setEndTime}
+        />
+
+        {isSelectedRoomBooked ? <AlertBanner type="error" message={ROOM_UNAVAILABLE} /> : null}
 
         <Button
-          label={editingSession ? 'Simpan Perubahan' : 'Simpan Sesi Praktikum'}
+          label={editingSession ? 'Simpan Perubahan Jadwal' : 'Buat Sesi (Status Terjadwal)'}
           onPress={handleSaveSession}
           loading={submitting}
-          disabled={submitting || !availabilityReady || (!editingSession && !classes.length)}
+          disabled={submitting || !availabilityReady || isSelectedRoomBooked || (!editingSession && !allowedLabs.length)}
         />
       </AppModal>
 
@@ -473,7 +430,7 @@ export default function AssistantSessionScreen() {
         onClose={() => setDeleteSessionItem(null)}
       >
         <Text style={ds.subtitle}>
-          Yakin ingin menghapus sesi {deleteSessionItem?.practicumName} ({deleteSessionItem?.className})?
+          Hapus sesi &quot;{deleteSessionItem?.practicumName}&quot;? Hanya sesi terjadwal tanpa presensi dan izin yang dapat dihapus.
         </Text>
         <Button label="Ya, Hapus Sesi" variant="danger" onPress={handleDeleteSession} loading={submitting} />
       </AppModal>

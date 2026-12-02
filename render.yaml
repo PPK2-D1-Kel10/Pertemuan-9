@@ -1,0 +1,33 @@
+# Render Free Web Service Blueprint — PraktiKu Backend Pertemuan-9
+# Zero secrets di file ini! Semua kredensial diisi aman di Render Dashboard -> Environment.
+services:
+  - type: web
+    name: praktiku-p9-backend
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: npm install --omit=dev
+    startCommand: node scripts/p9-backend-server.cjs
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: EXPO_PUBLIC_FIREBASE_PROJECT_ID
+        value: zerovaapp
+      - key: MIDTRANS_ENV
+        value: sandbox
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: MIDTRANS_SERVER_KEY
+        sync: false
+      - key: MIDTRANS_CLIENT_KEY
+        sync: false
+      - key: MIDTRANS_SIGNATURE_SECRET_KEY
+        sync: false
+      - key: MIDTRANS_PUBLIC_BASE_URL
+        sync: false
+      - key: P9_ALLOWED_ORIGINS
+        value: http://localhost:8083,http://127.0.0.1:8083

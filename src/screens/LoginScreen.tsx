@@ -136,22 +136,33 @@ export default function LoginScreen() {
 
             {/* Quick Demo Credentials Helper (email only, zero hardcoded password) */}
             <View style={{ gap: 8, marginTop: 4 }}>
-              <Text style={[ds.loginHint, { fontWeight: '700' }]}>Pilihan Akun Demo ZerovaApp:</Text>
+              <Text style={[ds.loginHint, { fontWeight: '700' }]}>Pilihan Akun Demo (Email Saja):</Text>
               <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setPreset('asisten.demo@praktiku.undip.ac.id', '')}
-                  style={ds.filter}
-                >
-                  <Text style={ds.filterText}>Asisten Cloud</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setPreset('praktikan.demo@praktiku.undip.ac.id', '')}
-                  style={ds.filter}
-                >
-                  <Text style={ds.filterText}>Praktikan Cloud</Text>
-                </Pressable>
+                {(() => {
+                  const useEmu =
+                    String(process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATOR || '').trim().toLowerCase() === 'true';
+                  const presets = useEmu
+                    ? [
+                        { label: 'Aslab Demo', email: 'aslab.demo@praktiku.local' },
+                        { label: 'Asprak Demo', email: 'asprak.demo@praktiku.local' },
+                        { label: 'Praktikan Demo', email: 'praktikan.demo@praktiku.local' },
+                      ]
+                    : [
+                        { label: 'Aslab Demo', email: 'aslab.demo@praktiku.undip.ac.id' },
+                        { label: 'Asprak Demo', email: 'asisten.demo@praktiku.undip.ac.id' },
+                        { label: 'Praktikan Demo', email: 'praktikan.demo@praktiku.undip.ac.id' },
+                      ];
+                  return presets.map((p) => (
+                    <Pressable
+                      key={p.label}
+                      accessibilityRole="button"
+                      onPress={() => setPreset(p.email, '')}
+                      style={ds.filter}
+                    >
+                      <Text style={ds.filterText}>{p.label}</Text>
+                    </Pressable>
+                  ));
+                })()}
               </View>
             </View>
 
@@ -163,7 +174,9 @@ export default function LoginScreen() {
               </Pressable>
             </View>
           </View>
-          <Text style={[ds.loginHint, { marginTop: 20 }]}>PraktiKu Pertemuan 8 / Presensi Berbasis Lokasi</Text>
+          <Text style={[ds.loginHint, { marginTop: 20 }]}>
+            PraktiKu Pertemuan 9 / Manajemen Lab, Presensi &amp; Pembayaran
+          </Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

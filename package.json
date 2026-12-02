@@ -62,7 +62,8 @@
     "test:p9:emulator": "node scripts/test-p9-emulator-rules.cjs",
     "test:p9:backend": "node scripts/test-p9-backend-e2e.cjs",
     "test:sprint2": "node scripts/test-sprint2.cjs",
-    "seed:p9:emulator": "node scripts/seed-p9-emulator.cjs"
+    "seed:p9:emulator": "node scripts/seed-p9-emulator.cjs",
+    "test:booking": "node scripts/test-booking.cjs"
   },
   "private": true
 }

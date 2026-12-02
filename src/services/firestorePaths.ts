@@ -25,6 +25,7 @@ export type P9SubCollection =
   | 'classes'
   | 'enrollments'
   | 'sessions'
+  | 'roomBookings'
   | 'attendance'
   | 'leaveRequests'
   | 'bills'

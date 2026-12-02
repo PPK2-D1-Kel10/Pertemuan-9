@@ -2,15 +2,14 @@ import {
   doc,
   getDoc,
   getDocs,
-  setDoc,
   updateDoc,
-  deleteDoc,
   query,
   where,
   onSnapshot,
   serverTimestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
+import { saveBookedSession, deleteBookedSession } from '@/services/bookingService';
 import { getP9Collection, getP9Doc } from '@/services/firestorePaths';
 import type { PracticumSession, SessionPolicySnapshot, SessionStatus } from '@/types';
 import {
@@ -108,11 +107,14 @@ export async function createSession(data: {
   const resolvedLocationName = labDoc?.locationName || data.locationName || '';
   const resolvedLat = typeof labDoc?.latitude === 'number' ? labDoc.latitude : data.labLatitude;
   const resolvedLon = typeof labDoc?.longitude === 'number' ? labDoc.longitude : data.labLongitude;
-  const resolvedRadius = typeof labDoc?.radiusMeters === 'number' ? labDoc.radiusMeters : data.radiusMeters ?? DEFAULT_RADIUS_METERS;
+  const resolvedRadius =
+    typeof labDoc?.radiusMeters === 'number'
+      ? labDoc.radiusMeters
+      : (data.radiusMeters ?? DEFAULT_RADIUS_METERS);
   const resolvedAcc =
     typeof labDoc?.maxAccuracyMeters === 'number'
       ? labDoc.maxAccuracyMeters
-      : data.maxAccuracyMeters ?? DEFAULT_MAX_ACCURACY_METERS;
+      : (data.maxAccuracyMeters ?? DEFAULT_MAX_ACCURACY_METERS);
   const resolvedGrace = isValidGracePeriodMinutes(labDoc?.gracePeriodMinutes)
     ? labDoc.gracePeriodMinutes
     : isValidGracePeriodMinutes(data.gracePeriodMinutes)
@@ -137,30 +139,35 @@ export async function createSession(data: {
 
   const scheduledStartAt = buildJakartaScheduledStartIso(data.date, data.startTime);
   const sessionRef = doc(getP9Collection('sessions'));
-  await setDoc(sessionRef, {
-    classId: data.classId || data.labId,
-    className: data.className || resolvedLabName,
-    practicumName: data.practicumName,
-    courseId: labDoc?.courseId || data.courseId || '',
-    labId: data.labId,
-    assistantUid: data.assistantUid,
-    assistantName: data.assistantName || 'Asprak',
-    date: data.date,
-    startTime: data.startTime,
-    endTime: data.endTime,
-    scheduledStartAt,
-    status: 'scheduled' as SessionStatus,
-    labName: labCheck.labName,
-    locationName: resolvedLocationName,
-    labLatitude: labCheck.labLatitude,
-    labLongitude: labCheck.labLongitude,
-    radiusMeters: labCheck.radiusMeters,
-    maxAccuracyMeters: labCheck.maxAccuracyMeters,
-    gracePeriodMinutes: resolvedGrace,
-    lateFineAmount: resolvedFine,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
+  await saveBookedSession(
+    sessionRef,
+    {
+      classId: data.classId || data.labId,
+      className: data.className || resolvedLabName,
+      practicumName: data.practicumName,
+      courseId: labDoc?.courseId || data.courseId || '',
+      labId: data.labId,
+      assistantUid: data.assistantUid,
+      assistantName: data.assistantName || 'Asprak',
+      date: data.date,
+      startTime: data.startTime,
+      endTime: data.endTime,
+      scheduledStartAt,
+      status: 'scheduled' as SessionStatus,
+      labName: labCheck.labName,
+      locationName: resolvedLocationName,
+      labLatitude: labCheck.labLatitude,
+      labLongitude: labCheck.labLongitude,
+      radiusMeters: labCheck.radiusMeters,
+      maxAccuracyMeters: labCheck.maxAccuracyMeters,
+      gracePeriodMinutes: resolvedGrace,
+      lateFineAmount: resolvedFine,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    },
+    false,
+    [labCheck.labName]
+  );
 
   return sessionRef.id;
 }
@@ -175,16 +182,26 @@ export async function updateSession(
     throw new Error('Sesi praktikum tidak ditemukan.');
   }
   const current = existing.data();
+  if (current.status !== 'scheduled') {
+    throw new Error('Jadwal sesi yang sudah dibuka atau selesai tidak dapat diubah.');
+  }
   const nextDate = data.date || current.date;
   const nextStart = data.startTime || current.startTime;
   const updatePayload: Record<string, any> = {
+    ...current,
     ...data,
     updatedAt: serverTimestamp(),
   };
-  if (current.status === 'scheduled' && nextDate && nextStart) {
+  if (nextDate && nextStart) {
     updatePayload.scheduledStartAt = buildJakartaScheduledStartIso(nextDate, nextStart);
   }
-  await updateDoc(sessionRef, updatePayload);
+  const allowedRoomName = String(current.labName || '').trim();
+  await saveBookedSession(
+    sessionRef,
+    updatePayload,
+    true,
+    allowedRoomName ? [allowedRoomName] : undefined
+  );
 }
 
 export async function deleteSession(sessionId: string): Promise<void> {
@@ -194,7 +211,15 @@ export async function deleteSession(sessionId: string): Promise<void> {
   if (!attendanceSnap.empty) {
     throw new Error('Sesi tidak dapat dihapus karena sudah memiliki data presensi praktikan.');
   }
-  await deleteDoc(getP9Doc('sessions', sessionId));
+
+  const leaveSnap = await getDocs(
+    query(getP9Collection('leaveRequests'), where('sessionId', '==', sessionId))
+  );
+  if (!leaveSnap.empty) {
+    throw new Error('Sesi tidak dapat dihapus karena memiliki pengajuan izin praktikan.');
+  }
+
+  await deleteBookedSession(getP9Doc('sessions', sessionId));
 }
 
 /**

@@ -70,7 +70,7 @@ service cloud.firestore {
     function isP9Asprak() {
       return isSignedIn()
         && p9UserExists(request.auth.uid)
-        && (getP9Role(request.auth.uid) == 'asprak' || getP9Role(request.auth.uid) == 'asisten');
+        && getP9Role(request.auth.uid) in ['asprak', 'asisten'];
     }
 
     function isP9AslabOwnerOfCourse(courseId) {
@@ -82,16 +82,26 @@ service cloud.firestore {
     }
 
     function isP9AslabOwnerOfLab(labId) {
+      let labPath = /databases/$(database)/documents/pertemuan9Data/app/laboratories/$(labId);
       return isP9Aslab()
-        && exists(/databases/$(database)/documents/pertemuan9Data/app/laboratories/$(labId))
-        && get(/databases/$(database)/documents/pertemuan9Data/app/laboratories/$(labId)).data.aslabUid == request.auth.uid;
+        && exists(labPath)
+        && get(labPath).data.aslabUid == request.auth.uid;
     }
 
     function isP9ActiveMemberOfLab(labId, expectedRole) {
+      let memberPath = /databases/$(database)/documents/pertemuan9Data/app/labMemberships/$(labId + '_' + request.auth.uid);
+      let memberDoc = exists(memberPath) ? get(memberPath).data : null;
       return isSignedIn()
-        && exists(/databases/$(database)/documents/pertemuan9Data/app/labMemberships/$(labId + '_' + request.auth.uid))
-        && get(/databases/$(database)/documents/pertemuan9Data/app/labMemberships/$(labId + '_' + request.auth.uid)).data.status == 'active'
-        && get(/databases/$(database)/documents/pertemuan9Data/app/labMemberships/$(labId + '_' + request.auth.uid)).data.role == expectedRole;
+        && memberDoc != null
+        && memberDoc.status == 'active'
+        && memberDoc.role == expectedRole;
+    }
+
+    function canP9ManageLabSession(labId, assistantUid) {
+      let role = isSignedIn() && p9UserExists(request.auth.uid) ? getP9Role(request.auth.uid) : '';
+      let labPath = /databases/$(database)/documents/pertemuan9Data/app/laboratories/$(labId);
+      return (role == 'aslab' && exists(labPath) && get(labPath).data.aslabUid == request.auth.uid) ||
+        (role in ['asprak', 'asisten'] && assistantUid == request.auth.uid && isP9ActiveMemberOfLab(labId, 'asprak'));
     }
 
     function isValidP9LabDoc(data) {
@@ -131,7 +141,7 @@ service cloud.firestore {
           && (request.resource.data.role == 'praktikan' || request.resource.data.role == 'Praktikan');
         allow update: if isSignedIn()
           && request.auth.uid == uid
-          && (request.resource.data.role == resource.data.role || isSprint2Assistant());
+          && request.resource.data.role == resource.data.role;
         allow delete: if false;
       }
 
@@ -196,7 +206,7 @@ service cloud.firestore {
           );
         allow update: if isSignedIn()
           && request.auth.uid == uid
-          && (request.resource.data.role == resource.data.role || isP8Assistant());
+          && request.resource.data.role == resource.data.role;
         allow delete: if false;
       }
 
@@ -258,7 +268,7 @@ service cloud.firestore {
         allow read: if isSignedIn() && (
           resource == null ||
           resource.data.studentUid == request.auth.uid ||
-          isP8Assistant()
+          isP8Assistant() || isAslab()
         );
         allow create: if isSignedIn()
           && request.resource.data.studentUid == request.auth.uid
@@ -369,21 +379,31 @@ service cloud.firestore {
         allow create, update, delete: if false;
       }
 
+      // --- ROOM BOOKINGS (serialisasi jadwal ruangan per hari/lab pada namespace Pertemuan-9) ---
+      match /roomBookings/{bookingId} {
+        function validP9BookingChange() {
+          let id = request.resource.data.changedSessionId;
+          let path = /databases/$(database)/documents/pertemuan9Data/app/sessions/$(id);
+          let oldEntries = resource == null ? {} : resource.data.reservations;
+          let sessionData = existsAfter(path) ? getAfter(path).data : get(path).data;
+          return id is string
+            && request.resource.data.reservations.diff(oldEntries).affectedKeys().hasOnly([id])
+            && canP9ManageLabSession(sessionData.labId, sessionData.assistantUid);
+        }
+        allow read: if isSignedIn();
+        allow create, update: if request.resource.data.reservations is map && validP9BookingChange();
+        allow delete: if false;
+      }
+
       // --- SESSIONS ---
       // Asprak hanya dapat mengelola sesi pada lab yang ditugaskan; snapshot kebijakan terkunci setelah open
       match /sessions/{sessionId} {
         allow read: if isSignedIn();
         allow create: if isSignedIn()
           && request.resource.data.status == 'scheduled'
-          && (
-            (isP9Aslab() && isP9AslabOwnerOfLab(request.resource.data.labId)) ||
-            (isP9Asprak() && request.resource.data.assistantUid == request.auth.uid && isP9ActiveMemberOfLab(request.resource.data.labId, 'asprak'))
-          );
+          && canP9ManageLabSession(request.resource.data.labId, request.resource.data.assistantUid);
         allow update: if isSignedIn()
-          && (
-            (isP9Aslab() && isP9AslabOwnerOfLab(resource.data.labId)) ||
-            (isP9Asprak() && resource.data.assistantUid == request.auth.uid && isP9ActiveMemberOfLab(resource.data.labId, 'asprak'))
-          )
+          && canP9ManageLabSession(resource.data.labId, resource.data.assistantUid)
           && (
             resource.data.status == 'scheduled' ||
             !request.resource.data.diff(resource.data).affectedKeys().hasAny([
@@ -400,10 +420,7 @@ service cloud.firestore {
           );
         allow delete: if isSignedIn()
           && resource.data.status == 'scheduled'
-          && (
-            (isP9Aslab() && isP9AslabOwnerOfLab(resource.data.labId)) ||
-            (isP9Asprak() && resource.data.assistantUid == request.auth.uid && isP9ActiveMemberOfLab(resource.data.labId, 'asprak'))
-          );
+          && canP9ManageLabSession(resource.data.labId, resource.data.assistantUid);
       }
 
       // --- ATTENDANCE ---

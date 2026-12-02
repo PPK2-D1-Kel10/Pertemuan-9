@@ -29,7 +29,7 @@ const {
 } = require('./modules/midtransPaymentService.cjs');
 const { verifyGeminiFreeTierModel, handleP9LeaveClassify } = require('./modules/geminiClassifierP9.cjs');
 
-const HOST = process.env.P9_BACKEND_HOST || '127.0.0.1';
+const HOST = process.env.P9_BACKEND_HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 const PORT = Number(process.env.P9_BACKEND_PORT || process.env.PORT || 3003);
 
 const ALLOWED_ORIGINS = new Set(

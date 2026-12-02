@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { DateField } from '@/components/BookingFields';
 import { SessionStatusBadge } from '@/components/SessionStatusBadge';
 import { Button, Card, EmptyState, Screen, StatusBadge } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
@@ -23,6 +24,7 @@ import type {
   PracticumSession,
 } from '@/types';
 import { getSessionStatusLabel } from '@/types';
+import { todayWib } from '@/utils/booking';
 import {
   formatRupiah,
   getJakartaPeriodBounds,
@@ -40,6 +42,8 @@ export default function AslabDashboardScreen() {
   const [bills, setBills] = useState<FineBill[]>([]);
 
   const [period, setPeriod] = useState<DashboardPeriodFilter>('month');
+  const [referenceDate, setReferenceDate] = useState<string>(() => todayWib());
+  const [fallbackNowMs] = useState<number>(() => Date.now());
   const [selectedCourseId, setSelectedCourseId] = useState<string>('all');
   const [selectedLabId, setSelectedLabId] = useState<string>('all');
 
@@ -71,7 +75,10 @@ export default function AslabDashboardScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, isAslab, managedLabIdsKey]);
 
-  const bounds = useMemo(() => getJakartaPeriodBounds(period), [period]);
+  const bounds = useMemo(() => {
+    const parsedRef = Date.parse(`${referenceDate}T12:00:00+07:00`);
+    return getJakartaPeriodBounds(period, Number.isFinite(parsedRef) ? parsedRef : fallbackNowMs);
+  }, [period, referenceDate, fallbackNowMs]);
 
   const scopedLabs = useMemo(
     () =>
@@ -145,9 +152,15 @@ export default function AslabDashboardScreen() {
       title={`Dashboard Aslab`}
       subtitle={`Selamat datang, ${profile?.name || 'Aslab'}. Ringkasan real-time laboratorium, keterlambatan, dan keuangan denda (${bounds.label}).`}
     >
-      {/* Filter Periode (Asia/Jakarta) */}
+      {/* Filter Periode & Tanggal Acuan Riwayat (Asia/Jakarta) */}
       <Card>
-        <Text style={[ds.cardTitle, { fontSize: 15 }]}>Filter Periode (WIB / Asia/Jakarta)</Text>
+        <Text style={[ds.cardTitle, { fontSize: 15 }]}>Filter Periode & Tanggal Riwayat (WIB / Asia/Jakarta)</Text>
+        <DateField
+          label="Tanggal Acuan Riwayat (WIB — Boleh Tanggal Lampau)"
+          value={referenceDate}
+          onChange={setReferenceDate}
+          allowPast
+        />
         <View style={ds.filters}>
           {(
             [

@@ -25,7 +25,8 @@
       "versionCode": 1,
       "permissions": [
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION"
+        "ACCESS_FINE_LOCATION",
+        "POST_NOTIFICATIONS"
       ]
     },
     "web": {
@@ -48,7 +49,13 @@
           "locationWhenInUsePermission": "PraktiKu membutuhkan akses lokasi perangkat hanya saat verifikasi presensi praktikum atau pengaturan titik laboratorium."
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "color": "#2563EB"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

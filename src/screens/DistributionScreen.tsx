@@ -101,21 +101,55 @@ export default function DistributionScreen() {
   }
 
   const handleSingleInsert = async () => {
-    if (!selectedLabId) return;
+    if (!selectedLabId) {
+      setFeedback({ type: 'error', message: 'Pilih laboratorium tujuan terlebih dahulu.' });
+      return;
+    }
+    const cleanNim = singleNim.trim();
+    const cleanName = singleName.trim();
+    const cleanEmail = singleEmail.trim().toLowerCase();
+
+    if (!cleanName || cleanName.length < 2) {
+      setFeedback({ type: 'error', message: 'Nama lengkap minimal 2 karakter.' });
+      return;
+    }
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(cleanEmail)) {
+      setFeedback({ type: 'error', message: 'Format email tidak valid.' });
+      return;
+    }
+    if (activeTab === 'praktikan' && cleanNim.length < 4) {
+      setFeedback({ type: 'error', message: 'NIM Praktikan wajib diisi (minimal 4 karakter).' });
+      return;
+    }
+    if (activeTab === 'asprak' && cleanNim && cleanNim.length < 4) {
+      setFeedback({ type: 'error', message: 'Jika diisi, NIM Asprak minimal 4 karakter.' });
+      return;
+    }
+
     setFeedback(null);
     setSingleSaving(true);
     try {
-      const row = { nim: singleNim.trim(), nama: singleName.trim(), email: singleEmail.trim().toLowerCase() };
+      const row = { nim: cleanNim, nama: cleanName, email: cleanEmail };
       const res =
         activeTab === 'praktikan'
           ? await bulkImportPraktikan(selectedLabId, [row])
           : await bulkImportAsprak(selectedLabId, [row]);
+
+      if (res.importedCount === 0 && res.skippedCount > 0) {
+        const firstReason = res.skipped?.[0]?.reason || 'Data ditolak atau sudah terdaftar pada laboratorium ini.';
+        setFeedback({
+          type: 'error',
+          message: `Gagal menambahkan ${activeTab === 'praktikan' ? 'Praktikan' : 'Asprak'}: ${firstReason}`,
+        });
+        return;
+      }
+
       setSingleNim('');
       setSingleName('');
       setSingleEmail('');
       setFeedback({
         type: 'success',
-        message: `${activeTab === 'praktikan' ? 'Praktikan' : 'Asprak'} diproses: ${res.linkedExistingCount} dikaitkan langsung, ${res.invitedCount} undangan pending, ${res.skippedCount} dilewati.`,
+        message: `${activeTab === 'praktikan' ? 'Praktikan' : 'Asprak'} berhasil diproses: ${res.linkedExistingCount} dikaitkan langsung, ${res.invitedCount} undangan pending${res.skippedCount > 0 ? `, ${res.skippedCount} dilewati` : ''}.`,
       });
     } catch (err: any) {
       setFeedback({ type: 'error', message: err?.message || 'Gagal menambahkan anggota laboratorium.' });
@@ -227,8 +261,13 @@ export default function DistributionScreen() {
         <Text style={ds.small}>
           Email yang sudah terdaftar di Firebase langsung dikaitkan. Email baru masuk daftar undangan terverifikasi (tanpa membuat password bersama).
         </Text>
-        <Input label="NIM" placeholder="24060122140001" value={singleNim} onChangeText={setSingleNim} />
-        <Input label="Nama Lengkap" placeholder="Nama mahasiswa" value={singleName} onChangeText={setSingleName} />
+        <Input
+          label={activeTab === 'praktikan' ? 'NIM (Wajib)' : 'NIM (Opsional untuk Asprak)'}
+          placeholder="24060122140001"
+          value={singleNim}
+          onChangeText={setSingleNim}
+        />
+        <Input label="Nama Lengkap" placeholder="Nama mahasiswa / asisten" value={singleName} onChangeText={setSingleName} />
         <Input label="Email" placeholder="email@students.undip.ac.id" value={singleEmail} onChangeText={setSingleEmail} keyboardType="email-address" />
         <Button
           label={activeTab === 'praktikan' ? 'Tambahkan Praktikan ke Lab' : 'Tambahkan Asprak ke Lab'}
@@ -250,6 +289,9 @@ export default function DistributionScreen() {
           disabledReason="Pilih laboratorium terlebih dahulu."
           onConfirmImport={async (acceptedRows) => {
             const res = await bulkImportPraktikan(selectedLabId, acceptedRows);
+            if (res.importedCount === 0 && res.skippedCount > 0) {
+              throw new Error(res.skipped?.[0]?.reason || 'Seluruh baris Praktikan dilewati oleh server.');
+            }
             return `Bulk Insert Praktikan selesai: ${res.linkedExistingCount} dikaitkan langsung, ${res.invitedCount} undangan pending, ${res.skippedCount} dilewati.`;
           }}
         />
@@ -264,6 +306,9 @@ export default function DistributionScreen() {
           disabledReason="Pilih laboratorium terlebih dahulu."
           onConfirmImport={async (acceptedRows) => {
             const res = await bulkImportAsprak(selectedLabId, acceptedRows);
+            if (res.importedCount === 0 && res.skippedCount > 0) {
+              throw new Error(res.skipped?.[0]?.reason || 'Seluruh baris Asprak dilewati oleh server.');
+            }
             return `Bulk Insert Asprak selesai: ${res.linkedExistingCount} ditugaskan langsung, ${res.invitedCount} undangan pending, ${res.skippedCount} dilewati.`;
           }}
         />

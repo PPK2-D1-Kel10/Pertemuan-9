@@ -71,13 +71,30 @@ export default function AssistantSessionScreen() {
     };
   }, [user, isAsprak, isAslab]);
 
+  const assignedLabIdSet = useMemo(
+    () =>
+      new Set(
+        memberships.filter((m) => m.role === 'asprak' && m.status === 'active').map((m) => m.labId)
+      ),
+    [memberships]
+  );
+
   const allowedLabs = useMemo(() => {
     if (isAslab) return labs;
-    const assignedLabIds = new Set(
-      memberships.filter((m) => m.role === 'asprak' && m.status === 'active').map((m) => m.labId)
-    );
-    return labs.filter((l) => assignedLabIds.has(l.id));
-  }, [isAslab, labs, memberships]);
+    return labs.filter((l) => assignedLabIdSet.has(l.id));
+  }, [isAslab, labs, assignedLabIdSet]);
+
+  const scopedSessions = useMemo(() => {
+    if (isAslab) return sessions;
+    const byId = new Map<string, PracticumSession>();
+    for (const s of sessions) byId.set(s.id, s);
+    for (const s of allSessions) {
+      if (s.labId && assignedLabIdSet.has(s.labId)) {
+        byId.set(s.id, s);
+      }
+    }
+    return Array.from(byId.values()).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  }, [isAslab, sessions, allSessions, assignedLabIdSet]);
 
   const selectedLab = allowedLabs.find((l) => l.id === selectedLabId) || allowedLabs[0] || null;
   const activeLabName = editingSession ? editingSession.labName || selectedLab?.name || '' : selectedLab?.name || '';
@@ -223,7 +240,7 @@ export default function AssistantSessionScreen() {
     }
   };
 
-  const filteredSessions = sessions.filter((s) => {
+  const filteredSessions = scopedSessions.filter((s) => {
     if (filter === 'Semua') return true;
     return getSessionStatusLabel(s.status) === filter;
   });
@@ -240,7 +257,7 @@ export default function AssistantSessionScreen() {
         </View>
         <View style={ds.stat}>
           <Text style={ds.statNumber}>
-            {sessions.filter((s) => getSessionStatusLabel(s.status) === 'Berlangsung').length}
+            {scopedSessions.filter((s) => getSessionStatusLabel(s.status) === 'Berlangsung').length}
           </Text>
           <Text style={ds.statLabel}>Sesi Dibuka</Text>
         </View>

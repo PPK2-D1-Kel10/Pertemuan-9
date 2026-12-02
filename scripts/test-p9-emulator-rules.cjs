@@ -312,6 +312,46 @@ async function run() {
     assert.equal(p8.exists(), true);
   });
 
+  await check('P9-R06', 'deviceTokens & notificationOutbox diblokir untuk tulis klien & terisolasi antar UID', async () => {
+    await seedOwnerDoc('pertemuan9Data/app/deviceTokens/tok-prak1', {
+      uid: { stringValue: uPrak1.uid },
+      token: { stringValue: 'fcm-token-demo-1234567890' },
+      platform: { stringValue: 'web' },
+      active: { booleanValue: true },
+    });
+    await seedOwnerDoc('pertemuan9Data/app/notificationOutbox/outbox-1', {
+      recipientUid: { stringValue: uPrak1.uid },
+      status: { stringValue: 'accepted_by_fcm' },
+    });
+
+    // Praktikan 1 boleh baca token miliknya sendiri, tapi TIDAK boleh menulis/mengubahnya langsung dari klien
+    const ownTok = await getDoc(doc(praktikan1.db, 'pertemuan9Data/app/deviceTokens', 'tok-prak1'));
+    assert.equal(ownTok.exists(), true);
+
+    await expectDenied(
+      setDoc(doc(praktikan1.db, 'pertemuan9Data/app/deviceTokens', 'tok-client-write'), {
+        uid: uPrak1.uid,
+        token: 'fake-client-write',
+        active: true,
+      }),
+      'Client direct write to deviceTokens'
+    );
+    await expectDenied(
+      getDoc(doc(praktikan2.db, 'pertemuan9Data/app/deviceTokens', 'tok-prak1')),
+      'Praktikan 2 baca deviceToken Praktikan 1'
+    );
+    await expectDenied(
+      getDoc(doc(praktikan1.db, 'pertemuan9Data/app/notificationOutbox', 'outbox-1')),
+      'Client baca notificationOutbox'
+    );
+    await expectDenied(
+      setDoc(doc(aslab1.db, 'pertemuan9Data/app/notificationOutbox', 'outbox-fake'), {
+        status: 'sent',
+      }),
+      'Aslab tulis notificationOutbox langsung'
+    );
+  });
+
   await Promise.all([
     deleteApp(aslab1.app),
     deleteApp(aslab2.app),

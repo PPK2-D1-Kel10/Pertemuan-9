@@ -6,6 +6,7 @@ const {
   buildAuditLogPayload,
   normalizeRole,
 } = require('./firebaseAdminBackend.cjs');
+const { dispatchBusinessNotification } = require('./fcmNotificationService.cjs');
 
 const MAX_BULK_ROWS = 500;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i;
@@ -109,7 +110,7 @@ async function handleBulkImportLaboratories(req, res, { rawBody, corsOrigin, sen
       const latitude = Number(row.latitude);
       const longitude = Number(row.longitude);
       const radiusMeters = Number(row.radius_meters ?? row.radiusMeters ?? 100);
-      const maxAccuracyMeters = Number(row.max_accuracy_meters ?? row.maxAccuracyMeters ?? 50);
+      const maxAccuracyMeters = Number(row.max_accuracy_meters ?? row.maxAccuracyMeters ?? 100);
       const gracePeriodMinutes = Number(row.grace_period_minutes ?? row.gracePeriodMinutes ?? 10);
       const lateFineAmount = Number(row.late_fine_amount ?? row.lateFineAmount ?? 5000);
 
@@ -159,7 +160,7 @@ async function handleBulkImportLaboratories(req, res, { rawBody, corsOrigin, sen
         maxAccuracyMeters:
           Number.isFinite(maxAccuracyMeters) && maxAccuracyMeters >= 5 && maxAccuracyMeters <= 500
             ? maxAccuracyMeters
-            : 50,
+            : 100,
         gracePeriodMinutes,
         lateFineAmount,
         isActive: true,
@@ -251,8 +252,21 @@ async function processLabMemberBulkImport(req, res, targetRole, { rawBody, corsO
       const nama = String(row.nama || row.name || '').trim();
       const email = String(row.email || '').trim().toLowerCase();
 
-      if (!nim || nim.length < 4 || !nama || nama.length < 2 || !EMAIL_REGEX.test(email)) {
-        skipped.push({ email: email || '(kosong)', reason: 'Format nim/nama/email tidak valid.' });
+      if (!EMAIL_REGEX.test(email)) {
+        skipped.push({ email: email || '(kosong)', reason: 'Format email tidak valid.' });
+        continue;
+      }
+      if (!nama || nama.length < 2) {
+        skipped.push({ email, reason: 'Nama minimal 2 karakter.' });
+        continue;
+      }
+      // NIM wajib untuk Praktikan; opsional untuk Asprak (jika diisi minimal 4 karakter)
+      if (targetRole === 'praktikan' && (!nim || nim.length < 4)) {
+        skipped.push({ email, reason: 'NIM Praktikan wajib diisi (minimal 4 karakter).' });
+        continue;
+      }
+      if (targetRole === 'asprak' && nim && nim.length < 4) {
+        skipped.push({ email, reason: 'Jika diisi, NIM Asprak minimal 4 karakter.' });
         continue;
       }
       if (seenEmails.has(email)) {
@@ -293,6 +307,13 @@ async function processLabMemberBulkImport(req, res, targetRole, { rawBody, corsO
       if (matchedUserDoc) {
         const userUid = matchedUserDoc.id;
         const userData = matchedUserDoc.data() || {};
+        if (normalizeRole(userData.role) === 'aslab') {
+          skipped.push({
+            email,
+            reason: `Akun ini berstatus Aslab sehingga tidak dapat ditambahkan sebagai ${targetRole}.`,
+          });
+          continue;
+        }
         const memId = `${labId}_${userUid}`;
         const memRef = p9Doc(db, 'labMemberships', memId);
         const existingMem = await memRef.get();
@@ -375,6 +396,18 @@ async function processLabMemberBulkImport(req, res, targetRole, { rawBody, corsO
           },
         })
       );
+
+    if (linkedExisting.length > 0) {
+      await dispatchBusinessNotification(db, {
+        eventKey: `lab_assigned_${labId}_${targetRole}_${Date.now()}`,
+        type: 'lab_assigned',
+        title: targetRole === 'asprak' ? 'Penugasan Laboratorium Asprak' : 'Penempatan Laboratorium Praktikan',
+        message: `Anda telah ditugaskan sebagai ${targetRole === 'asprak' ? 'Asisten Praktikum' : 'Praktikan'} pada ${labData.name}.`,
+        link: '/schedule',
+        recipientUids: linkedExisting.map((u) => u.uid),
+        labId,
+      }).catch(() => {});
+    }
 
     sendJson(
       res,
@@ -518,6 +551,19 @@ async function handleMembershipTransfer(req, res, { rawBody, corsOrigin, sendJso
       );
     });
 
+    await dispatchBusinessNotification(db, {
+      eventKey: `dist_${action}_${fromLabId}_${toLabId || 'none'}_${userUid}_${Date.now()}`,
+      type: 'distribution_changed',
+      title: action === 'remove' ? 'Penugasan Laboratorium Dicabut' : 'Pemindahan Laboratorium',
+      message:
+        action === 'remove'
+          ? `Keanggotaan ${targetRole} Anda pada ${fromLab.name} telah dinonaktifkan oleh Aslab.`
+          : `Penempatan ${targetRole} Anda dipindahkan dari ${fromLab.name} ke ${toLab.name}.`,
+      link: '/schedule',
+      recipientUids: [userUid],
+      labId: toLabId || fromLabId,
+    }).catch(() => {});
+
     sendJson(
       res,
       200,
@@ -610,6 +656,17 @@ async function handleClaimInvitations(req, res, { corsOrigin, sendJson }) {
         );
       });
       claimedCount += 1;
+    }
+
+    if (claimedCount > 0) {
+      await dispatchBusinessNotification(db, {
+        eventKey: `claim_inv_${caller.uid}_${Date.now()}`,
+        type: 'lab_assigned',
+        title: 'Undangan Laboratorium Aktif',
+        message: `${claimedCount} keanggotaan laboratorium Anda (${finalRole}) telah aktif.`,
+        link: '/schedule',
+        recipientUids: [caller.uid],
+      }).catch(() => {});
     }
 
     sendJson(res, 200, { claimedCount, role: finalRole }, corsOrigin);

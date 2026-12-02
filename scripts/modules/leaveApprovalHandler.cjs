@@ -5,6 +5,7 @@ const {
   authenticateRequest,
   buildAuditLogPayload,
 } = require('./firebaseAdminBackend.cjs');
+const { dispatchBusinessNotification } = require('./fcmNotificationService.cjs');
 
 function createHttpError(statusCode, message) {
   const err = new Error(message);
@@ -161,10 +162,40 @@ async function handleReviewLeave(req, res, { rawBody, corsOrigin, sendJson }) {
         status: decision,
         attendanceStatus: decision === 'approved' ? 'excused_absence' : null,
         fineCreated: false,
+        studentUid,
+        sessionId,
+        labId,
+        practicumName: String(sessionData.practicumName || leaveData.practicumName || 'Praktikum'),
       };
     });
 
-    sendJson(res, 200, result, corsOrigin);
+    if (result.studentUid) {
+      await dispatchBusinessNotification(db, {
+        eventKey: `leave_reviewed_${result.leaveId}_${result.status}`,
+        type: 'leave_reviewed',
+        title: result.status === 'approved' ? 'Pengajuan Izin Disetujui' : 'Pengajuan Izin Ditolak',
+        message:
+          result.status === 'approved'
+            ? `Izin Anda untuk ${result.practicumName} disetujui (excused absence, tanpa denda).`
+            : `Izin Anda untuk ${result.practicumName} ditolak oleh ${caller.name}.${reviewNotes ? ` Catatan: ${reviewNotes}` : ''}`,
+        link: '/leave',
+        recipientUids: [result.studentUid],
+        sessionId: result.sessionId || null,
+        labId: result.labId || null,
+      }).catch(() => {});
+    }
+
+    sendJson(
+      res,
+      200,
+      {
+        leaveId: result.leaveId,
+        status: result.status,
+        attendanceStatus: result.attendanceStatus,
+        fineCreated: result.fineCreated,
+      },
+      corsOrigin
+    );
   } catch (err) {
     if (err?.statusCode) {
       sendJson(res, err.statusCode, { error: err.message }, corsOrigin);

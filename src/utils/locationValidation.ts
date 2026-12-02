@@ -1,6 +1,6 @@
 export const EARTH_RADIUS_METERS = 6371000;
 export const DEFAULT_RADIUS_METERS = 100;
-export const DEFAULT_MAX_ACCURACY_METERS = 50;
+export const DEFAULT_MAX_ACCURACY_METERS = 100;
 export const MIN_RADIUS_METERS = 10;
 export const MAX_RADIUS_METERS = 5000;
 export const MIN_ACCURACY_LIMIT_METERS = 5;
@@ -70,6 +70,43 @@ export function isValidCoordinate(lat: unknown, lon: unknown): boolean {
   if (typeof lat !== 'number' || typeof lon !== 'number') return false;
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
   return lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+}
+
+/**
+ * Mendeteksi kemungkinan Latitude & Longitude tertukar untuk wilayah Indonesia
+ * (Latitude Indonesia sekitar -11..+6, Longitude sekitar 95..141).
+ */
+export function isLikelySwappedCoordinate(lat: number, lon: number): boolean {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  if (Math.abs(lat) > 90 && Math.abs(lon) <= 90) return true;
+  if (lat > 20 && lon >= -15 && lon <= 15) return true;
+  return false;
+}
+
+/**
+ * Mendeteksi koordinat dummy bawaan demo lama (-6.2, 106.8) agar Aslab diingatkan untuk kalibrasi.
+ */
+export function isLikelyUncalibratedDemoCoord(lat?: number | null, lon?: number | null): boolean {
+  if (typeof lat !== 'number' || typeof lon !== 'number') return false;
+  return Math.abs(lat - -6.2) < 0.002 && Math.abs(lon - 106.8) < 0.002;
+}
+
+export function getLocationStatusBadgeLabel(result: LocationValidationResult | null): string {
+  if (!result) return 'Lokasi Belum Tersedia';
+  if (result.valid) return 'Dalam Radius';
+  switch (result.code) {
+    case 'outside_radius':
+      return 'Di Luar Radius';
+    case 'poor_accuracy':
+    case 'uncertain_boundary':
+      return 'Akurasi Tidak Mencukupi';
+    case 'stale_location':
+    case 'location_unavailable':
+    case 'invalid_coords':
+    case 'lab_unconfigured':
+    default:
+      return 'Lokasi Belum Tersedia';
+  }
 }
 
 function toRadians(deg: number): number {

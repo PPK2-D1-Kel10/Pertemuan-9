@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { auth } from '@/config/firebase';
 import { getBackendBaseUrl } from '@/services/aiService';
+import { unregisterCurrentDeviceToken } from '@/services/fcmService';
 import { getP9Doc } from '@/services/firestorePaths';
 import { normalizeRole, type CanonicalRole, type UserProfile } from '@/types';
 
@@ -178,6 +179,8 @@ export async function loginUser(email: string, password: string): Promise<UserPr
 }
 
 export async function logoutUser(): Promise<void> {
+  // Cabut token FCM perangkat sebelum signOut agar akun lama tidak menerima push lagi
+  await unregisterCurrentDeviceToken().catch(() => {});
   await signOut(auth);
 }
 

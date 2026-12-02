@@ -148,8 +148,12 @@ function validateSingleRowFields(kind: BulkImportKind, data: Record<string, stri
   const nama = (data.nama || '').trim();
   const email = (data.email || '').trim().toLowerCase();
 
-  if (!nim || nim.length < 4 || nim.length > 32) {
-    errors.push('nim wajib diisi (4–32 karakter).');
+  if (kind === 'praktikan') {
+    if (!nim || nim.length < 4 || nim.length > 32) {
+      errors.push('nim wajib diisi untuk Praktikan (4–32 karakter).');
+    }
+  } else if (nim && (nim.length < 4 || nim.length > 32)) {
+    errors.push('Jika diisi, nim Asprak harus 4–32 karakter.');
   }
   if (!nama || nama.length < 2) {
     errors.push('nama wajib diisi minimal 2 karakter.');
@@ -248,7 +252,9 @@ export function parseBulkCsvText(
     transformHeader: (header) => header.replace(/^\uFEFF/, '').trim().toLowerCase(),
   });
 
-  const requiredHeaders = CSV_TEMPLATES[kind].headers;
+  const templateHeaders = CSV_TEMPLATES[kind].headers;
+  const requiredHeaders =
+    kind === 'asprak' ? templateHeaders.filter((h) => h !== 'nim') : templateHeaders;
   const actualHeaders = (parsed.meta.fields || []).map((h) => h.trim().toLowerCase());
   const missingHeaders = requiredHeaders.filter((h) => !actualHeaders.includes(h));
   if (missingHeaders.length > 0) {
@@ -259,7 +265,7 @@ export function parseBulkCsvText(
   }
 
   const nonEmptyRows = (parsed.data || []).filter((record) =>
-    requiredHeaders.some((h) => String(record?.[h] ?? '').trim() !== '')
+    templateHeaders.some((h) => String(record?.[h] ?? '').trim() !== '')
   );
 
   if (nonEmptyRows.length === 0) {
@@ -274,7 +280,7 @@ export function parseBulkCsvText(
 
   const initialRows: BulkPreviewRow[] = nonEmptyRows.map((record, index) => {
     const data: Record<string, string> = {};
-    for (const h of requiredHeaders) {
+    for (const h of templateHeaders) {
       data[h] = String(record?.[h] ?? '').trim();
     }
     return {

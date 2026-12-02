@@ -456,3 +456,51 @@ Pertemuan-9/
 4. **Menit 3 (Asprak & Praktikan — Demo A & B)**: Asprak buka sesi di `/schedule`. Praktikan presensi tepat waktu (Demo A → `on_time`, tanpa tagihan) lalu presensi pada sesi yang `scheduledStartAt`-nya sudah melewati `gracePeriodMinutes` (Demo B → `late` + tagihan denda Rp5.000 + badge notifikasi unread langsung bertambah).
 5. **Menit 4 (Praktikan — Pembayaran & Izin)**: Klik notifikasi → langsung terbuka `/bills/[billId]`. Tunjukkan tombol bayar Midtrans Sandbox, cek status, serta pengajuan izin yang disetujui Asprak menjadi `excused_absence` tanpa denda.
 6. **Menit 5 (Aslab Keuangan & Penutup)**: Kembali ke jendela Aslab `/finance` & Dashboard KPI untuk melihat rekap tagihan dan histori keuangan real-time.
+
+---
+
+## 8. Pembaruan Arsitektur Final Improvement (Pasca Presentasi 2 Desember 2026)
+
+### 8.1 Alur Real Firebase Cloud Messaging (FCM) & Persistent Outbox
+
+```mermaid
+flowchart LR
+  subgraph Devices["Perangkat Pengguna (Web & Android)"]
+    WebSW["Web: firebase/messaging\n+ /firebase-messaging-sw.js\n(VAPID, User-Gesture)"]
+    AndFCM["Android: expo-notifications\nNative FCM Device Token\n(Channel praktiku-default)"]
+  end
+
+  subgraph BackendFCM["Backend Node.js (fcmNotificationService.cjs)"]
+    Reg["POST /api/devices/register\nReassign aman saat ganti akun"]
+    Unreg["POST /api/devices/unregister\nCabut token sebelum logout"]
+    Evt["POST /api/notifications/event\n& Hook Bisnis Internal (11 Event)"]
+    Outbox["Persistent Outbox\n/pertemuan9Data/app/notificationOutbox\nDedup + Bounded Retry 2x + Auto Cleanup"]
+  end
+
+  subgraph Firebase["Firebase Cloud (zerovaapp)"]
+    TokCol["/pertemuan9Data/app/deviceTokens\n(Client write: FALSE)"]
+    NotifCol["/pertemuan9Data/app/notifications\n(Realtime onSnapshot In-App)"]
+    FCMAPI["Firebase Cloud Messaging API\n(firebase-admin/messaging)"]
+  end
+
+  WebSW & AndFCM -- "Bearer ID Token" --> Reg --> TokCol
+  WebSW & AndFCM -- "Logout" --> Unreg --> TokCol
+  Evt --> Outbox --> NotifCol
+  Outbox -- "Strict Recipient Filter" --> TokCol
+  Outbox -- "sendEachForMulticast" --> FCMAPI
+  FCMAPI -. "Push Background/Foreground" .-> WebSW & AndFCM
+```
+
+### 8.2 Peta Interaktif Lintas Platform (OpenStreetMap + Leaflet — Rp0)
+
+| Platform | Implementasi | Fitur Utama | Biaya API |
+| :--- | :--- | :--- | :--- |
+| **Web** | `src/components/InteractiveMap.web.tsx` (`leaflet` dynamic SSR-safe + OSM tiles + custom SVG `divIcon` + `ResizeObserver`) | Marker Lab & Praktikan, lingkaran radius & akurasi GPS, garis jarak, warna dalam/luar radius, Fokus Lab/Saya/Lihat Semua, **Aslab click-to-pick + live radius preview** | **Rp0** (OpenStreetMap) |
+| **Android / iOS** | `src/components/InteractiveMap.native.tsx` (`react-native-webview` + OSM Leaflet + `postMessage` bridge) | Zoom/pan, marker Lab & Praktikan, radius & akurasi, kontrol fokus, Aslab tap-to-pick, fallback offline | **Rp0** (tanpa Google Maps API berbayar) |
+
+### 8.3 Peningkatan Diagnostik Lokasi & Integrasi 3 Role
+- **Pemisahan Status Presensi Lokasi**: UI & Backend (`reasonCode`) memisahkan `Dalam Radius`, `Di Luar Radius`, `Akurasi Tidak Mencukupi`, `Lokasi Belum Tersedia`, `Sesi Belum Dibuka`, `Sesi Sudah Ditutup`, dan `Backend Tidak Tersedia`.
+- **Perbaikan Single & Bulk Insert Asprak**: `nim` opsional untuk Asprak (wajib untuk Praktikan), validasi inline, pesan alasan `skipped[].reason` eksplisit (tidak pernah menampilkan sukses palsu), serta proteksi akun `aslab` dari downgrade.
+- **Membership-Scoped Sessions**: `ScheduleScreen` dan `HomeScreen` memfilter sesi Praktikan secara real-time berdasarkan `labMemberships` aktif; Asprak melihat seluruh sesi dari laboratorium tugasnya.
+- **Shared Web Dedicated Site**: Konfigurasi terpisah `firebase.hosting.p9.json` untuk site baru `praktiku-p9-kel10` (tanpa menyentuh `zerovaapp.web.app`).
+

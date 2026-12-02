@@ -485,6 +485,17 @@ service cloud.firestore {
         allow create, delete: if false;
       }
 
+      // --- DEVICE TOKENS FCM (hanya backend Admin SDK yang boleh mendaftarkan/mencabut) ---
+      match /deviceTokens/{tokenHash} {
+        allow read: if isSignedIn() && resource != null && resource.data.uid == request.auth.uid;
+        allow create, update, delete: if false;
+      }
+
+      // --- NOTIFICATION OUTBOX (khusus backend Admin SDK) ---
+      match /notificationOutbox/{outboxId} {
+        allow read, write: if false;
+      }
+
       // --- AUDIT LOGS ---
       // Immutable; hanya Aslab yang dapat membaca log audit lab/aksi miliknya; dilarang dihapus/diubah client
       match /auditLogs/{logId} {

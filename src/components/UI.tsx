@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Redirect, router, usePathname } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { useDemo } from '@/context/DemoContext';
+import { subscribeForegroundPush, type ForegroundPushMessage } from '@/services/fcmService';
 import { subscribeUserNotifications } from '@/services/notificationService';
 import { ds } from '@/styles/dashboard';
 import { academicTheme } from '@/styles/theme';
@@ -428,6 +429,7 @@ export function Screen({
   const { state: demoState, storageError } = useDemo();
   const [menuOpen, setMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [foregroundToast, setForegroundToast] = useState<ForegroundPushMessage | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -435,6 +437,20 @@ export function Screen({
       setUnreadCount(items.filter((n) => !n.isRead).length);
     });
     return () => unsub();
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsub = subscribeForegroundPush((msg) => {
+      setForegroundToast(msg);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setForegroundToast(null), 6500);
+    });
+    return () => {
+      unsub();
+      if (timer) clearTimeout(timer);
+    };
   }, [user]);
 
   const isUserAuthenticated = !!user || !!demoState.username;
@@ -474,6 +490,25 @@ export function Screen({
               message="Penyimpanan lokal browser terbatas. Perubahan data tersinkronisasi langsung dengan Cloud Firestore."
             />
           ) : null}
+          {foregroundToast ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                const target = foregroundToast.link || '/notifications';
+                setForegroundToast(null);
+                if (target.startsWith('/')) router.push(target as any);
+              }}
+              style={[ds.infoBox, { borderWidth: 1, borderColor: academicTheme.primary }]}
+            >
+              <View style={[ds.row, { justifyContent: 'space-between' }]}>
+                <Text style={[ds.infoText, { fontWeight: '700', flex: 1 }]}>🔔 {foregroundToast.title}</Text>
+                <Pressable onPress={() => setForegroundToast(null)} accessibilityLabel="Tutup notifikasi">
+                  <Icon name="close" size={16} color={academicTheme.primary} />
+                </Pressable>
+              </View>
+              {foregroundToast.body ? <Text style={ds.infoText}>{foregroundToast.body}</Text> : null}
+            </Pressable>
+          ) : null}
           {children}
           <Text style={[ds.small, { textAlign: 'center', marginTop: 8 }]}>
             PraktiKu Pertemuan 9 • Manajemen Lab, Presensi Lokasi & Midtrans Sandbox
@@ -490,9 +525,27 @@ export function Card({ children }: PropsWithChildren) {
 }
 
 export function StatusBadge({ status }: { status: string }) {
-  const isSuccess = status === 'Hadir' || status === 'Diterima' || status === 'Asisten Praktikum';
-  const isInfo = status === 'Praktikan' || status === 'Lokasi Terverifikasi';
-  const isError = status === 'Ditolak' || status === 'Tidak presensi' || status === 'Di Luar Radius';
+  const isSuccess =
+    status === 'Hadir' ||
+    status === 'Diterima' ||
+    status === 'Asisten Praktikum' ||
+    status === 'Dalam Radius' ||
+    status === 'Lunas' ||
+    status === 'Terdaftar' ||
+    status === 'Presensi Dibuka';
+  const isInfo =
+    status === 'Praktikan' ||
+    status === 'Lokasi Terverifikasi' ||
+    status === 'Sudah Dibaca' ||
+    status === 'Penugasan Lab' ||
+    status === 'Booking Ruangan';
+  const isError =
+    status === 'Ditolak' ||
+    status === 'Tidak presensi' ||
+    status === 'Di Luar Radius' ||
+    status === 'Dibatalkan' ||
+    status === 'Backend Tidak Tersedia' ||
+    status === 'Sesi Sudah Ditutup';
 
   return (
     <View

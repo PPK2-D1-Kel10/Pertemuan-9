@@ -7,6 +7,7 @@ const {
   authenticateRequest,
   buildAuditLogPayload,
 } = require('./firebaseAdminBackend.cjs');
+const { dispatchBusinessNotification, resolveLabRecipients } = require('./fcmNotificationService.cjs');
 
 const MIDTRANS_SNAP_SANDBOX_URL = 'https://app.sandbox.midtrans.com/snap/v1/transactions';
 const MIDTRANS_CORE_SANDBOX_BASE = 'https://api.sandbox.midtrans.com/v2';
@@ -425,8 +426,68 @@ async function applyVerifiedPaymentStatus(db, orderId, gatewayStatus, sourceLabe
       paymentType: gatewayStatus.payment_type || payData.paymentType || null,
       refunded: Boolean(mapped.isRefundOrReversal),
       applied: true,
+      _notifyMeta: {
+        studentUid: billData.studentUid,
+        studentName: billData.studentName || 'Praktikan',
+        labId: billData.labId || payData.labId || '',
+        practicumName: billData.practicumName || 'Praktikum',
+        amount: billData.amount || 0,
+        reason: mapped.reason,
+      },
     };
   });
+}
+
+async function dispatchPaymentPushAfterApply(db, synced) {
+  if (!synced?.applied || !synced?._notifyMeta?.studentUid) return;
+  const meta = synced._notifyMeta;
+  if (synced.status === 'success') {
+    await dispatchBusinessNotification(db, {
+      eventKey: `pay_ok_${synced.orderId}`,
+      type: 'payment_success',
+      title: 'Pembayaran Denda Berhasil',
+      message: `Pembayaran denda ${formatRupiah(meta.amount)} untuk ${meta.practicumName} (${synced.orderId}) telah diverifikasi berhasil.`,
+      link: `/bills/${synced.billId}`,
+      recipientUids: [meta.studentUid],
+      billId: synced.billId,
+      paymentId: synced.orderId,
+      labId: meta.labId || null,
+      skipInAppWrite: true,
+    }).catch(() => {});
+
+    if (meta.labId) {
+      const aslabRecipients = await resolveLabRecipients(db, meta.labId, {
+        includeAslab: true,
+        excludeUid: meta.studentUid,
+      }).catch(() => []);
+      if (aslabRecipients.length > 0) {
+        await dispatchBusinessNotification(db, {
+          eventKey: `pay_ok_aslab_${synced.orderId}`,
+          type: 'payment_success',
+          title: 'Pembayaran Denda Praktikan Lunas',
+          message: `${meta.studentName} telah melunasi denda ${formatRupiah(meta.amount)} pada ${meta.practicumName} (${synced.orderId}).`,
+          link: '/aslab-dashboard',
+          recipientUids: aslabRecipients,
+          billId: synced.billId,
+          paymentId: synced.orderId,
+          labId: meta.labId,
+        }).catch(() => {});
+      }
+    }
+  } else if (synced.status === 'failed') {
+    await dispatchBusinessNotification(db, {
+      eventKey: `pay_fail_${synced.orderId}`,
+      type: 'payment_failed',
+      title: synced.refunded ? 'Transaksi Pembayaran Dibalik/Refund' : 'Pembayaran Denda Gagal',
+      message: `Transaksi ${synced.orderId} untuk ${meta.practicumName} berstatus gagal (${meta.reason}).`,
+      link: `/bills/${synced.billId}`,
+      recipientUids: [meta.studentUid],
+      billId: synced.billId,
+      paymentId: synced.orderId,
+      labId: meta.labId || null,
+      skipInAppWrite: true,
+    }).catch(() => {});
+  }
 }
 
 /**
@@ -641,8 +702,10 @@ async function handleGetPaymentStatus(req, res, orderId, { corsOrigin, sendJson 
 
     const gatewayStatus = await callMidtransGetStatus(orderId);
     const synced = await applyVerifiedPaymentStatus(db, orderId, gatewayStatus, 'status_poll');
+    await dispatchPaymentPushAfterApply(db, synced);
+    const { _notifyMeta, ...publicSynced } = synced;
 
-    sendJson(res, 200, synced, corsOrigin);
+    sendJson(res, 200, publicSynced, corsOrigin);
   } catch (err) {
     if (err?.statusCode) {
       sendJson(res, err.statusCode, { error: err.message }, corsOrigin);
@@ -704,7 +767,9 @@ async function handleMidtransWebhook(req, res, { rawBody, sendJson }) {
     // Konfirmasi status terbaru langsung dari Midtrans Get Status API (anti spoof notification)
     const authoritativeStatus = await callMidtransGetStatus(orderId);
     const synced = await applyVerifiedPaymentStatus(db, orderId, authoritativeStatus, 'webhook');
-    sendJson(res, 200, { received: true, ...synced });
+    await dispatchPaymentPushAfterApply(db, synced);
+    const { _notifyMeta, ...publicSynced } = synced;
+    sendJson(res, 200, { received: true, ...publicSynced });
   } catch (err) {
     if (err?.statusCode) {
       sendJson(res, err.statusCode, { error: err.message });

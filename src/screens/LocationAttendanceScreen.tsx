@@ -1,10 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
-import { LocationRadiusView } from '@/components/LocationRadiusView';
+import { InteractiveMap } from '@/components/InteractiveMap';
 import { SessionStatusBadge } from '@/components/SessionStatusBadge';
 import { AlertBanner, Button, Card, EmptyState, Icon, LoadingState, Screen, StatusBadge } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
+import { checkP9BackendHealth, type P9BackendHealth } from '@/services/aiService';
 import { recordAttendanceWithLocation, subscribeSessionAttendance } from '@/services/attendanceService';
 import { subscribeStudentLeaveRequests } from '@/services/leaveService';
 import {
@@ -23,6 +24,8 @@ import { formatRupiah } from '@/utils/latenessAndFine';
 import {
   DEFAULT_MAX_ACCURACY_METERS,
   DEFAULT_RADIUS_METERS,
+  getLocationStatusBadgeLabel,
+  isLikelyUncalibratedDemoCoord,
   validateLocationForAttendance,
 } from '@/utils/locationValidation';
 
@@ -36,6 +39,7 @@ export default function LocationAttendanceScreen() {
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [myLeaveApproved, setMyLeaveApproved] = useState(false);
 
+  const [backendHealth, setBackendHealth] = useState<P9BackendHealth | null>(null);
   const [permissionStatus, setPermissionStatus] = useState<LocationPermissionState>('unknown');
   const [reading, setReading] = useState<DeviceLocationReading | null>(null);
   const [checkingLocation, setCheckingLocation] = useState(false);
@@ -48,6 +52,7 @@ export default function LocationAttendanceScreen() {
 
   useEffect(() => {
     void checkForegroundLocationPermission().then(setPermissionStatus);
+    void checkP9BackendHealth().then(setBackendHealth);
   }, []);
 
   useEffect(() => {
@@ -121,11 +126,13 @@ export default function LocationAttendanceScreen() {
   const isOpen = statusLabel === 'Berlangsung';
   const isClosed = statusLabel === 'Selesai';
   const myRecord = attendanceRecords.find((r) => r.studentUid === user?.uid);
+  const backendUnavailable = backendHealth !== null && (!backendHealth.reachable || !backendHealth.locationValidationReady);
 
   const radiusMeters = session.radiusMeters ?? DEFAULT_RADIUS_METERS;
   const maxAccuracyMeters = session.maxAccuracyMeters ?? DEFAULT_MAX_ACCURACY_METERS;
   const graceMinutes = session.gracePeriodMinutes ?? 10;
   const fineAmount = session.lateFineAmount ?? 5000;
+  const isUncalibratedDemoLab = isLikelyUncalibratedDemoCoord(session.labLatitude, session.labLongitude);
 
   const locValidation = reading
     ? validateLocationForAttendance({
@@ -144,6 +151,7 @@ export default function LocationAttendanceScreen() {
     Boolean(user) &&
     isPraktikan &&
     isOpen &&
+    !backendUnavailable &&
     !myRecord &&
     !myLeaveApproved &&
     Boolean(reading) &&
@@ -191,10 +199,27 @@ export default function LocationAttendanceScreen() {
       : '-';
   const accuracyText = reading ? `±${Math.round(reading.accuracyMeters)} m (maks ${maxAccuracyMeters} m)` : '-';
 
+  // Status badge jelas dan terpisah sesuai kondisi sebenarnya (tidak mencampur akurasi vs radius vs sesi vs backend)
+  const resolvedBadgeStatus = backendUnavailable
+    ? 'Backend Tidak Tersedia'
+    : isClosed
+      ? 'Sesi Sudah Ditutup'
+      : !isOpen
+        ? 'Sesi Belum Dibuka'
+        : locValidation
+          ? getLocationStatusBadgeLabel(locValidation)
+          : 'Lokasi Belum Tersedia';
+
+  const labCoordText =
+    typeof session.labLatitude === 'number' && typeof session.labLongitude === 'number'
+      ? `${session.labLatitude.toFixed(6)}, ${session.labLongitude.toFixed(6)}`
+      : 'Belum dikonfigurasi';
+  const userCoordText = reading ? `${reading.latitude.toFixed(6)}, ${reading.longitude.toFixed(6)}` : '-';
+
   return (
     <Screen
       title="Presensi Berbasis Lokasi"
-      subtitle="Validasi lokasi perangkat, waktu server, grace period keterlambatan, dan tagihan denda otomatis."
+      subtitle="Validasi lokasi perangkat, peta interaktif OpenStreetMap, waktu server, grace period, dan denda otomatis."
     >
       <Card>
         <View style={ds.sessionHeader}>
@@ -212,9 +237,29 @@ export default function LocationAttendanceScreen() {
           Jadwal: {session.date} • {session.startTime} - {session.endTime} WIB
         </Text>
         <Text style={ds.small}>
-          Radius Lab: {radiusMeters} m • Grace Period: {graceMinutes} menit • Denda Terlambat: {formatRupiah(fineAmount)} (contoh kebijakan demo)
+          Koordinat Lab: {labCoordText} • Radius: {radiusMeters} m • Akurasi Maks: {maxAccuracyMeters} m
+        </Text>
+        <Text style={ds.small}>
+          Grace Period: {graceMinutes} menit • Denda Terlambat: {formatRupiah(fineAmount)}
         </Text>
       </Card>
+
+      {isUncalibratedDemoLab ? (
+        <AlertBanner
+          type="warning"
+          message="Perhatian Kalibrasi: Sesi ini masih memakai titik koordinat contoh (-6.2, 106.8 / Jakarta). Minta Aslab mengkalibrasi koordinat laboratorium ke lokasi kampus/demo sebenarnya lalu Asprak membuka sesi baru."
+        />
+      ) : null}
+
+      {backendUnavailable ? (
+        <AlertBanner
+          type="error"
+          message={
+            backendHealth?.error ||
+            'Backend validasi presensi lokasi tidak terjangkau. Hubungi tim/admin untuk memastikan server backend HTTPS aktif.'
+          }
+        />
+      ) : null}
 
       {myRecord ? (
         <AlertBanner
@@ -257,11 +302,7 @@ export default function LocationAttendanceScreen() {
       <Card>
         <View style={[ds.row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
           <Text style={ds.cardTitle}>Status Lokasi Perangkat</Text>
-          {locValidation ? (
-            <StatusBadge status={locValidation.valid ? 'Lokasi Terverifikasi' : 'Di Luar Radius'} />
-          ) : (
-            <StatusBadge status={permLabel} />
-          )}
+          <StatusBadge status={resolvedBadgeStatus} />
         </View>
 
         <View style={ds.stats}>
@@ -283,21 +324,37 @@ export default function LocationAttendanceScreen() {
           </View>
         </View>
 
-        <LocationRadiusView
+        <Text style={ds.small}>
+          Koordinat Anda: {userCoordText} • Sumber: {reading ? (reading.source === 'web_geolocation' ? 'Browser Geolocation' : 'GPS Perangkat') : '-'}
+        </Text>
+
+        <InteractiveMap
+          labLatitude={session.labLatitude}
+          labLongitude={session.labLongitude}
           labName={session.labName || 'Laboratorium'}
           radiusMeters={radiusMeters}
-          distanceMeters={locValidation?.distanceMeters}
+          userLatitude={reading?.latitude}
+          userLongitude={reading?.longitude}
           accuracyMeters={reading?.accuracyMeters}
-          isWithinRadius={locValidation?.valid}
+          distanceMeters={locValidation?.distanceMeters}
+          isWithinRadius={locValidation ? locValidation.valid : null}
+          onRefreshLocation={myRecord ? undefined : handleCheckLocation}
+          refreshingLocation={checkingLocation}
+          height={310}
         />
 
         {locationError ? <AlertBanner type="error" message={locationError} /> : null}
-        {locValidation && !locValidation.valid ? <AlertBanner type="warning" message={locValidation.message} /> : null}
+        {locValidation && !locValidation.valid ? (
+          <AlertBanner
+            type={locValidation.code === 'outside_radius' ? 'error' : 'warning'}
+            message={locValidation.message}
+          />
+        ) : null}
         {submitError ? <AlertBanner type="error" message={submitError} /> : null}
 
         {Platform.OS === 'web' ? (
           <Text style={ds.small}>
-            Catatan Web: Geolocation bekerja langsung di localhost. Akses lintas perangkat wajib HTTPS.
+            Catatan Web: Geolocation bekerja pada HTTPS atau localhost. Jika akurasi Wi-Fi laptop rendah, gunakan HP dengan GPS aktif atau minta Aslab menyesuaikan batas akurasi lab.
           </Text>
         ) : null}
 

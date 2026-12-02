@@ -102,11 +102,12 @@ function getStoragePersistence(): Persistence {
     return createReactNativePersistenceClass(inMemoryStorage);
   }
 
-  // 2. Web environment
+  // 2. Web environment (browser vs SSR static rendering)
   if (Platform && Platform.OS === 'web') {
     if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
       return browserLocalPersistence;
     }
+    return createReactNativePersistenceClass(inMemoryStorage);
   }
 
   // 3. React Native Mobile (Android / iOS)

@@ -1,40 +1,76 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { EmptyState, LoadingState, Screen, SessionCard } from '@/components/UI';
+import { AlertBanner, EmptyState, LoadingState, Screen, SessionCard } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
+import { subscribeMyLabMemberships } from '@/services/labService';
 import { subscribeSessions } from '@/services/sessionService';
 import { ds } from '@/styles/dashboard';
-import type { PracticumSession } from '@/types';
+import type { LabMembership, PracticumSession } from '@/types';
 import { getSessionStatusLabel } from '@/types';
 
 const filters = ['Semua', 'Belum Dibuka', 'Berlangsung', 'Selesai'] as const;
 
 export default function ScheduleScreen() {
-  const { user } = useAuth();
+  const { user, isPraktikan } = useAuth();
   const [sessions, setSessions] = useState<PracticumSession[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [memberships, setMemberships] = useState<LabMembership[]>([]);
+  const [membershipsLoaded, setMembershipsLoaded] = useState(false);
+  const [sessionsLoaded, setSessionsLoaded] = useState(false);
   const [filter, setFilter] = useState<(typeof filters)[number]>('Semua');
 
   useEffect(() => {
     if (!user) return;
-    const unsub = subscribeSessions((liveList) => {
-      setSessions(liveList);
-      setLoading(false);
-    });
-    return () => unsub();
+    const unsubMem = subscribeMyLabMemberships(
+      user.uid,
+      (list) => {
+        setMemberships(list);
+        setMembershipsLoaded(true);
+      },
+      () => setMembershipsLoaded(true)
+    );
+    const unsubSess = subscribeSessions(
+      (liveList) => {
+        setSessions(liveList);
+        setSessionsLoaded(true);
+      },
+      undefined,
+      () => setSessionsLoaded(true)
+    );
+    return () => {
+      unsubMem();
+      unsubSess();
+    };
   }, [user]);
 
-  const filteredSessions = sessions.filter((session) => {
+  const activePraktikanLabIds = useMemo(
+    () =>
+      new Set(
+        memberships
+          .filter((m) => m.status === 'active' && m.role === 'praktikan')
+          .map((m) => m.labId)
+      ),
+    [memberships]
+  );
+
+  const scopedSessions = useMemo(() => {
+    if (!isPraktikan) return sessions;
+    if (activePraktikanLabIds.size === 0) return [];
+    return sessions.filter((s) => (s.labId ? activePraktikanLabIds.has(s.labId) : false));
+  }, [isPraktikan, sessions, activePraktikanLabIds]);
+
+  const filteredSessions = scopedSessions.filter((session) => {
     if (filter === 'Semua') return true;
     const label = getSessionStatusLabel(session.status);
     return label === filter;
   });
 
+  const loading = !sessionsLoaded || (isPraktikan && !membershipsLoaded);
+
   return (
     <Screen
       title="Jadwal Praktikum"
-      subtitle="Pilih sesi untuk melihat detail, lokasi lab, dan status kehadiran."
+      subtitle="Hanya menampilkan sesi dari laboratorium yang terdaftar untuk akun Anda secara real-time."
     >
       <View style={ds.filters}>
         {filters.map((item) => (
@@ -51,6 +87,13 @@ export default function ScheduleScreen() {
       </View>
 
       {loading ? <LoadingState message="Memuat jadwal praktikum..." /> : null}
+
+      {!loading && isPraktikan && activePraktikanLabIds.size === 0 ? (
+        <AlertBanner
+          type="warning"
+          message="Akun Anda belum ditempatkan pada laboratorium aktif mana pun. Hubungi Aslab untuk penempatan laboratorium."
+        />
+      ) : null}
 
       {!loading && filteredSessions.length ? (
         filteredSessions.map((session) => (
@@ -76,7 +119,7 @@ export default function ScheduleScreen() {
           />
         ))
       ) : !loading ? (
-        <EmptyState message="Tidak ada sesi praktikum dengan status ini." />
+        <EmptyState message="Tidak ada sesi praktikum pada laboratorium Anda untuk filter ini." />
       ) : null}
     </Screen>
   );

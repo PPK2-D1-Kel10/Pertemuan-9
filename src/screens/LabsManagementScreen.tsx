@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { BulkCsvImportPanel } from '@/components/BulkCsvImportPanel';
+import { InteractiveMap } from '@/components/InteractiveMap';
 import {
   AlertBanner,
   AppModal,
@@ -30,7 +31,13 @@ import {
   DEMO_DEFAULT_LATE_FINE_AMOUNT,
   formatRupiah,
 } from '@/utils/latenessAndFine';
-import { DEFAULT_MAX_ACCURACY_METERS, DEFAULT_RADIUS_METERS } from '@/utils/locationValidation';
+import {
+  DEFAULT_MAX_ACCURACY_METERS,
+  DEFAULT_RADIUS_METERS,
+  isLikelySwappedCoordinate,
+  isLikelyUncalibratedDemoCoord,
+  isValidCoordinate,
+} from '@/utils/locationValidation';
 
 export default function LabsManagementScreen() {
   const { user, profile, isAslab } = useAuth();
@@ -188,6 +195,13 @@ export default function LabsManagementScreen() {
     const grace = Number(graceText.trim());
     const fine = Number(fineText.trim());
 
+    if (isLikelySwappedCoordinate(lat, lon)) {
+      setModalError(
+        'Koordinat tampak tertukar antara Latitude dan Longitude (untuk Indonesia: Latitude sekitar -11..+6, Longitude sekitar 95..141). Periksa kembali sebelum menyimpan.'
+      );
+      return;
+    }
+
     setSaving(true);
     try {
       if (editingLab) {
@@ -313,6 +327,12 @@ export default function LabsManagementScreen() {
               <Text style={ds.small}>
                 Lokasi: {lab.locationName} • Koordinat: {lab.latitude}, {lab.longitude}
               </Text>
+              {isLikelyUncalibratedDemoCoord(lab.latitude, lab.longitude) ? (
+                <AlertBanner
+                  type="warning"
+                  message="Koordinat lab ini masih memakai contoh demo Jakarta (-6.2, 106.8). Klik Edit & Kebijakan lalu pilih titik lokasi sebenarnya pada peta."
+                />
+              ) : null}
               <Text style={ds.small}>
                 Radius: {lab.radiusMeters} m (Akurasi ≤ {lab.maxAccuracyMeters} m) • Grace: {lab.gracePeriodMinutes} mnt • Denda: {formatRupiah(lab.lateFineAmount)}
               </Text>
@@ -354,6 +374,13 @@ export default function LabsManagementScreen() {
             <Text style={ds.small}>Grace Period Keterlambatan: {detailLab.gracePeriodMinutes} menit</Text>
             <Text style={ds.small}>Nominal Denda (Integer IDR): {formatRupiah(detailLab.lateFineAmount)}</Text>
             <Text style={ds.small}>Status: {detailLab.isActive ? 'Aktif' : 'Nonaktif'}</Text>
+            <InteractiveMap
+              labLatitude={detailLab.latitude}
+              labLongitude={detailLab.longitude}
+              labName={detailLab.name}
+              radiusMeters={detailLab.radiusMeters}
+              height={240}
+            />
             <AlertBanner
               type="info"
               message="Perubahan kebijakan lab hanya berlaku untuk sesi baru atau sesi yang belum dibuka. Sesi aktif menggunakan policySnapshot yang dibekukan saat Buka Sesi."
@@ -409,8 +436,28 @@ export default function LabsManagementScreen() {
           </View>
         ) : null}
 
-        <Input label="Latitude (-90..90)" placeholder="-6.200000" value={latText} onChangeText={setLatText} keyboardType="numbers-and-punctuation" />
-        <Input label="Longitude (-180..180)" placeholder="106.800000" value={lonText} onChangeText={setLonText} keyboardType="numbers-and-punctuation" />
+        <InteractiveMap
+          labLatitude={isValidCoordinate(Number(latText.trim()), Number(lonText.trim())) ? Number(latText.trim()) : null}
+          labLongitude={isValidCoordinate(Number(latText.trim()), Number(lonText.trim())) ? Number(lonText.trim()) : null}
+          labName={labName || 'Titik Laboratorium'}
+          radiusMeters={Number(radiusText.trim()) > 0 ? Number(radiusText.trim()) : DEFAULT_RADIUS_METERS}
+          selectable
+          onSelectLocation={({ latitude, longitude }) => {
+            setLatText(String(latitude));
+            setLonText(String(longitude));
+          }}
+          height={240}
+        />
+
+        {isLikelySwappedCoordinate(Number(latText.trim()), Number(lonText.trim())) ? (
+          <AlertBanner
+            type="error"
+            message="Peringatan: Nilai Latitude dan Longitude kemungkinan tertukar."
+          />
+        ) : null}
+
+        <Input label="Latitude (-90..90)" placeholder="-7.051900" value={latText} onChangeText={setLatText} keyboardType="numbers-and-punctuation" />
+        <Input label="Longitude (-180..180)" placeholder="110.438100" value={lonText} onChangeText={setLonText} keyboardType="numbers-and-punctuation" />
         <Input label="Radius Presensi (meter, 10–5000)" value={radiusText} onChangeText={setRadiusText} keyboardType="numeric" />
         <Input label="Batas Akurasi Maksimal (meter, 5–500)" value={accText} onChangeText={setAccText} keyboardType="numeric" />
         <Input label="Grace Period Keterlambatan (menit, contoh demo: 10)" value={graceText} onChangeText={setGraceText} keyboardType="numeric" />

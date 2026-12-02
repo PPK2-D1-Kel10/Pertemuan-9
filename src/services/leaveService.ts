@@ -10,6 +10,7 @@ import {
 import { auth } from '@/config/firebase';
 import { classifyLeaveReason, getBackendBaseUrl } from '@/services/aiService';
 import { getP9Collection, getP9Doc } from '@/services/firestorePaths';
+import { emitBusinessNotificationEvent } from '@/services/notificationService';
 import type { LeaveRequest, LeaveStatus } from '@/types';
 
 function mapLeaveDoc(id: string, d: any): LeaveRequest {
@@ -105,11 +106,20 @@ export async function submitLeaveRequest(params: {
     aiStatus: 'pending',
   });
 
-  // Trigger klasifikasi Gemini AI secara asynchronous di backend (AI tidak pernah menyetujui izin / menghapus denda)
+  // Trigger klasifikasi Gemini AI & notifikasi FCM ke Asprak/Aslab secara asynchronous (non-blocking)
   void (async () => {
     try {
       const idToken = await auth.currentUser?.getIdToken().catch(() => undefined);
-      await classifyLeaveReason(params.reason, { leaveId: leaveDocId, idToken });
+      await Promise.allSettled([
+        classifyLeaveReason(params.reason, { leaveId: leaveDocId, idToken }),
+        emitBusinessNotificationEvent({
+          eventType: 'leave_submitted',
+          leaveId: leaveDocId,
+          sessionId: params.sessionId,
+          labId: params.labId || '',
+          eventKey: `leave_submitted_${leaveDocId}`,
+        }),
+      ]);
     } catch {
       // Non-blocking
     }

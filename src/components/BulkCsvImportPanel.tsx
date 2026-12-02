@@ -114,6 +114,7 @@ export function BulkCsvImportPanel({
           const file = input.files?.[0];
           if (!file) return;
           const text = await file.text();
+          input.value = '';
           loadCsvString(text);
         };
         input.click();

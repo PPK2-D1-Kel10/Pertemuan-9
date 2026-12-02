@@ -141,7 +141,7 @@ service cloud.firestore {
           && (request.resource.data.role == 'praktikan' || request.resource.data.role == 'Praktikan');
         allow update: if isSignedIn()
           && request.auth.uid == uid
-          && request.resource.data.role == resource.data.role;
+          && (request.resource.data.role == resource.data.role || isSprint2Assistant());
         allow delete: if false;
       }
 
@@ -206,7 +206,7 @@ service cloud.firestore {
           );
         allow update: if isSignedIn()
           && request.auth.uid == uid
-          && request.resource.data.role == resource.data.role;
+          && (request.resource.data.role == resource.data.role || isP8Assistant());
         allow delete: if false;
       }
 
@@ -268,7 +268,7 @@ service cloud.firestore {
         allow read: if isSignedIn() && (
           resource == null ||
           resource.data.studentUid == request.auth.uid ||
-          isP8Assistant() || isAslab()
+          isP8Assistant()
         );
         allow create: if isSignedIn()
           && request.resource.data.studentUid == request.auth.uid

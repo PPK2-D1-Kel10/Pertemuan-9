@@ -4,6 +4,7 @@ const os = require('node:os');
 const adminApp = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getAuth } = require('firebase-admin/auth');
+const { getMessaging } = require('firebase-admin/messaging');
 
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
 const P9_ROOT_COLLECTION = 'pertemuan9Data';
@@ -90,6 +91,7 @@ function getFirebaseAdminState() {
       app: null,
       db: null,
       auth: null,
+      messaging: null,
     };
     return cachedAdminState;
   }
@@ -119,6 +121,13 @@ function getFirebaseAdminState() {
       }
     }
 
+    let messagingInstance = null;
+    try {
+      messagingInstance = source.mode === 'emulator' ? null : getMessaging(app);
+    } catch {
+      messagingInstance = null;
+    }
+
     cachedAdminState = {
       ready: true,
       mode: source.mode,
@@ -127,6 +136,7 @@ function getFirebaseAdminState() {
       app,
       db: getFirestore(app),
       auth: getAuth(app),
+      messaging: messagingInstance,
     };
   } catch (err) {
     cachedAdminState = {
@@ -137,6 +147,7 @@ function getFirebaseAdminState() {
       app: null,
       db: null,
       auth: null,
+      messaging: null,
     };
   }
 

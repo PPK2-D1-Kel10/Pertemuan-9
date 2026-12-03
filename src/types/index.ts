@@ -314,7 +314,20 @@ export type PaymentAttempt = {
   updatedAt: string;
 };
 
-export type NotificationType = 'bill_created' | 'payment_success' | 'payment_failed';
+export type NotificationType =
+  | 'bill_created'
+  | 'payment_success'
+  | 'payment_failed'
+  | 'session_created'
+  | 'session_updated'
+  | 'session_cancelled'
+  | 'attendance_opened'
+  | 'attendance_closed'
+  | 'leave_submitted'
+  | 'leave_reviewed'
+  | 'lab_assigned'
+  | 'distribution_changed'
+  | 'booking_changed';
 
 export type AppNotification = {
   id: string; // Deterministic event ID
@@ -322,8 +335,11 @@ export type AppNotification = {
   type: NotificationType;
   title: string;
   message: string;
+  link?: string;
   billId?: string;
   paymentId?: string;
+  sessionId?: string;
+  labId?: string;
   createdAt: string;
   readAt?: string | null;
   isRead: boolean;

@@ -19,6 +19,7 @@ export type P9BackendHealth = {
   reachable: boolean;
   firebaseReady: boolean;
   firebaseMode: string;
+  fcmAdminReady: boolean;
   locationValidationReady: boolean;
   geminiConnected: boolean;
   model: string | null;
@@ -52,6 +53,7 @@ export async function checkP9BackendHealth(): Promise<P9BackendHealth> {
       reachable: false,
       firebaseReady: false,
       firebaseMode: 'non_local',
+      fcmAdminReady: false,
       locationValidationReady: false,
       geminiConnected: false,
       model: null,
@@ -76,6 +78,7 @@ export async function checkP9BackendHealth(): Promise<P9BackendHealth> {
         reachable: false,
         firebaseReady: false,
         firebaseMode: 'error',
+        fcmAdminReady: false,
         locationValidationReady: false,
         geminiConnected: false,
         model: null,
@@ -91,6 +94,7 @@ export async function checkP9BackendHealth(): Promise<P9BackendHealth> {
       reachable: true,
       firebaseReady: Boolean(data?.firebaseReady),
       firebaseMode: String(data?.firebaseMode || 'unknown'),
+      fcmAdminReady: Boolean(data?.fcmAdminReady),
       locationValidationReady: Boolean(data?.locationValidationReady),
       geminiConnected: Boolean(data?.geminiConnected && data?.model),
       model: data?.model || null,
@@ -104,6 +108,7 @@ export async function checkP9BackendHealth(): Promise<P9BackendHealth> {
       reachable: false,
       firebaseReady: false,
       firebaseMode: 'offline',
+      fcmAdminReady: false,
       locationValidationReady: false,
       geminiConnected: false,
       model: null,

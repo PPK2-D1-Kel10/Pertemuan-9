@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import { saveBookedSession, deleteBookedSession } from '@/services/bookingService';
 import { getP9Collection, getP9Doc } from '@/services/firestorePaths';
+import { emitBusinessNotificationEvent } from '@/services/notificationService';
 import type { PracticumSession, SessionPolicySnapshot, SessionStatus } from '@/types';
 import {
   buildJakartaScheduledStartIso,
@@ -169,6 +170,16 @@ export async function createSession(data: {
     [labCheck.labName]
   );
 
+  void emitBusinessNotificationEvent({
+    eventType: 'session_created',
+    sessionId: sessionRef.id,
+    labId: data.labId,
+    practicumName: data.practicumName,
+    labName: labCheck.labName,
+    date: data.date,
+    eventKey: `session_created_${sessionRef.id}`,
+  });
+
   return sessionRef.id;
 }
 
@@ -202,6 +213,31 @@ export async function updateSession(
     true,
     allowedRoomName ? [allowedRoomName] : undefined
   );
+
+  const scheduleChanged =
+    (data.date && data.date !== current.date) ||
+    (data.startTime && data.startTime !== current.startTime) ||
+    (data.endTime && data.endTime !== current.endTime);
+
+  void emitBusinessNotificationEvent({
+    eventType: 'session_updated',
+    sessionId,
+    labId: current.labId || '',
+    practicumName: data.practicumName || current.practicumName,
+    labName: current.labName || '',
+    date: nextDate,
+  });
+
+  if (scheduleChanged) {
+    void emitBusinessNotificationEvent({
+      eventType: 'booking_changed',
+      sessionId,
+      labId: current.labId || '',
+      practicumName: data.practicumName || current.practicumName,
+      labName: current.labName || '',
+      date: nextDate,
+    });
+  }
 }
 
 export async function deleteSession(sessionId: string): Promise<void> {
@@ -219,7 +255,22 @@ export async function deleteSession(sessionId: string): Promise<void> {
     throw new Error('Sesi tidak dapat dihapus karena memiliki pengajuan izin praktikan.');
   }
 
-  await deleteBookedSession(getP9Doc('sessions', sessionId));
+  const sessionRef = getP9Doc('sessions', sessionId);
+  const existingSnap = await getDoc(sessionRef);
+  const existingData = existingSnap.exists() ? existingSnap.data() : null;
+
+  await deleteBookedSession(sessionRef);
+
+  if (existingData?.labId) {
+    void emitBusinessNotificationEvent({
+      eventType: 'session_cancelled',
+      labId: existingData.labId,
+      practicumName: existingData.practicumName || 'Sesi Praktikum',
+      labName: existingData.labName || 'Laboratorium',
+      date: existingData.date || '',
+      eventKey: `session_cancelled_${sessionId}`,
+    });
+  }
 }
 
 /**
@@ -298,13 +349,39 @@ export async function openSession(sessionId: string): Promise<void> {
       data.scheduledStartAt || buildJakartaScheduledStartIso(data.date, data.startTime),
     updatedAt: serverTimestamp(),
   });
+
+  void emitBusinessNotificationEvent({
+    eventType: 'attendance_opened',
+    sessionId,
+    labId: data.labId || '',
+    practicumName: data.practicumName || 'Sesi Praktikum',
+    labName: policySnapshot.labName,
+    date: data.date || '',
+    eventKey: `attendance_opened_${sessionId}`,
+  });
 }
 
 export async function closeSession(sessionId: string): Promise<void> {
-  await updateDoc(getP9Doc('sessions', sessionId), {
+  const sessionRef = getP9Doc('sessions', sessionId);
+  const snap = await getDoc(sessionRef);
+  const data = snap.exists() ? snap.data() : null;
+
+  await updateDoc(sessionRef, {
     status: 'closed' as SessionStatus,
     updatedAt: serverTimestamp(),
   });
+
+  if (data?.labId) {
+    void emitBusinessNotificationEvent({
+      eventType: 'attendance_closed',
+      sessionId,
+      labId: data.labId,
+      practicumName: data.practicumName || 'Sesi Praktikum',
+      labName: data.labName || 'Laboratorium',
+      date: data.date || '',
+      eventKey: `attendance_closed_${sessionId}`,
+    });
+  }
 }
 
 export function subscribeSessions(

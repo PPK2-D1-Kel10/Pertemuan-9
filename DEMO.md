@@ -1,60 +1,63 @@
-# Demo presensi praktikum
+# Panduan Demo Aplikasi PraktiKu (Pertemuan-9 / Sprint 4)
 
-Jalankan `npm run web`. Login menggunakan NIM apa saja yang tidak kosong dan kata sandi `12345678`.
+Dokumen ini menjelaskan skenario demo end-to-end 3 role (**Aslab**, **Asprak**, **Praktikan**) pada aplikasi **PraktiKu Pertemuan-9** menggunakan Firebase Cloud (`zerovaapp`, namespace `/pertemuan9Data/app`) atau Firebase Emulator lokal.
 
-## Mencoba alur lengkap
+> **Keamanan Kredensial:** Password akun demo tidak pernah ditulis di repository ini. Gunakan akun demo resmi yang tersimpan aman di pengelola kredensial tim (`.demo-credentials.local` — diabaikan Git).
 
-1. Pilih **Asisten**, buka menu di kiri atas, lalu **Kelola sesi**.
-2. Pilih sesi **Belum Dibuka** dan tekan **Buka sesi presensi**.
-3. Dari sidebar, pilih **Ganti peran** lalu **Praktikan**.
-4. Buka detail sesi tadi dan tekan **Presensi sekarang**. Modal **Konfirmasi presensi** menampilkan praktikum, kelas, dan NIM. **Batal**, area di luar modal, atau tombol kembali Android menutup modal tanpa mencatat kehadiran. Tekan **Ya, catat kehadiran** untuk menyimpan waktu aktual Asia/Jakarta. Kehadiran hanya dapat dicatat sekali per NIM dan sesi; tombol berubah menjadi **Sudah presensi** dan nonaktif.
-5. Periksa **Riwayat kehadiran**. Status berubah menjadi **Hadir**, lengkap dengan waktu WIB.
-6. Ganti peran ke **Asisten**. Buka **Rekap kehadiran** atau detail sesi untuk melihat NIM dan waktu kehadiran peserta.
-7. Tekan **Tutup sesi**, lalu konfirmasi. Sesi selesai tidak menerima presensi baru.
+---
 
-Riwayat Praktikan memakai identitas aktif dari DemoContext. Jika NIM belum pernah presensi, pesan **Belum ada catatan kehadiranmu** ditampilkan. Daftar sesi tetap tersedia untuk melihat status dan menuju detail. Tanggal yang ditampilkan adalah tanggal sesi, sedangkan waktu WIB adalah waktu aktual konfirmasi presensi sesuai kontrak data existing.
+## Akun Demo Resmi (Cloud `zerovaapp`)
 
-## Menjalankan di Android
+| Peran | Email |
+| :--- | :--- |
+| **Aslab** | `aslab.demo@praktiku.undip.ac.id` |
+| **Asprak** | `asisten.demo@praktiku.undip.ac.id` |
+| **Praktikan** | `praktikan.demo@praktiku.undip.ac.id` |
 
-```sh
-npm ci
-npx expo start --go
-```
+---
 
-Gunakan Expo Go yang kompatibel dengan SDK 57, sambungkan ponsel dan komputer ke jaringan yang sama, lalu pindai QR. Untuk emulator Android yang sudah berjalan, tekan `a` di terminal. Tidak ada dependensi native baru pada perubahan presensi ini.
+## Skenario Demo End-to-End (7 Langkah)
 
-Jika memakai development build proyek yang sudah terpasang, jalankan `npx expo start --dev-client`. Jika belum memiliki build tersebut, buat melalui `npx eas-cli@latest build --platform android --profile development`, pasang hasil build, lalu jalankan server development. Pembuatan build memerlukan akses akun Expo proyek.
+### 1. Kalibrasi Lokasi Laboratorium via Peta Interaktif (Aslab)
+1. Login sebagai **Aslab** -> buka menu **Laboratorium** (`/labs`).
+2. Klik **Edit & Kebijakan** pada laboratorium demo (atau **+ Tambah Lab**).
+3. Tentukan titik laboratorium melalui salah satu cara:
+   - Klik langsung pada **Peta Interaktif OpenStreetMap**, atau
+   - Klik **Gunakan Lokasi Saya sebagai Titik Laboratorium**, atau
+   - Masukkan Latitude/Longitude manual (sistem otomatis memperingatkan bila Lat/Lon tertukar).
+4. Sesuaikan `Radius Presensi` (mis. `100 m`), `Batas Akurasi Maksimal` (default `100 m`), `Grace Period`, dan `Nominal Denda`, lalu simpan.
 
-## Checklist demo tugas Fazl
+### 2. Distribusi & Single/Bulk Insert Asprak & Praktikan (Aslab)
+1. Buka menu **Distribusi** (`/distribution`), pilih laboratorium tujuan.
+2. Pilih tab **Kelola Asprak** atau **Kelola Praktikan**:
+   - Uji **Single Insert Asprak** (NIM bersifat opsional untuk Asprak; jika gagal/sudah terdaftar, muncul pesan alasan spesifik tanpa menghapus input).
+   - Uji **Bulk Insert CSV** (Unduh template -> Upload / Tempel CSV -> Preview editable -> Accept/Deny -> Konfirmasi).
+3. Uji **Pindahkan ke Lab Lain** untuk Praktikan/Asprak antar lab dalam mata kuliah yang sama secara transaksional.
 
-1. Login sebagai NIM baru dan pilih Praktikan. Buka riwayat; pastikan empty state tampil dan catatan NIM lain tidak muncul.
-2. Buka sesi Belum Dibuka: tombol presensi nonaktif dan pesan menunggu asisten tampil.
-3. Buka sesi Berlangsung: tekan presensi lalu Batal; pastikan tidak ada catatan baru. Ulangi dengan tombol kembali Android.
-4. Buka modal lagi dan konfirmasi. Pastikan feedback sukses, waktu WIB, dan tombol nonaktif tampil. Riwayat langsung menampilkan Hadir tanpa refresh.
-5. Kembali ke sesi yang sama; presensi kedua tetap tidak tersedia.
-6. Ganti peran menjadi Asisten; pastikan rekap memuat NIM dan waktu yang sama. Buka sesi Belum Dibuka dan periksa status berubah.
-7. Tutup sesi melalui kontrol Asisten. Login sebagai NIM lain, pilih Praktikan, dan pastikan sesi Selesai menolak presensi baru.
-8. Periksa filter jadwal, navigasi sidebar, pembatalan penutupan sesi, serta rekap per sesi tetap bekerja.
+### 3. Pembuatan & Pembukaan Sesi dengan Validasi Room Booking (Asprak)
+1. Login sebagai **Asprak** di profil browser/HP lain -> buka menu **Sesi** (`/schedule`).
+2. Klik **+ Buat Sesi Baru**, pilih laboratorium tugas, tanggal WIB, dan jam mulai/selesai (sistem otomatis memblokir jadwal bentrok pada ruangan yang sama).
+3. Klik **Buka Sesi** -> kebijakan lokasi & denda lab dibekukan ke `policySnapshot`, dan sistem memicu notifikasi `attendance_opened` ke Praktikan pada lab tersebut.
 
-Tombol menu membuka sidebar. Tombol tutup, area gelap di luar sidebar, tombol Escape di web, dan tombol kembali Android menutupnya.
+### 4. Aktivasi Push Notification FCM (Semua Role)
+1. Buka menu **Notifikasi** (`/notifications`).
+2. Klik tombol **Aktifkan Notifikasi Push (FCM)** (izin browser/HP diminta hanya atas aksi eksplisit pengguna).
+3. Verifikasi status push & daftar notifikasi in-app real-time.
 
-## Penyimpanan dan batasan
+### 5. Presensi Lokasi + Peta Interaktif + Denda Otomatis (Praktikan)
+1. Login sebagai **Praktikan** -> buka **Jadwal** (`/schedule`) -> hanya sesi dari lab tempat Praktikan terdaftar yang tampil.
+2. Buka sesi berstatus **Berlangsung** -> masuk ke halaman **Presensi Lokasi** (`/attendance/[sessionId]`).
+3. Tekan **Periksa Lokasi**:
+   - Peta OSM menampilkan titik lab, lingkaran radius, posisi Praktikan, lingkaran akurasi GPS, dan jarak aktual.
+   - Status badge menampilkan secara spesifik: `Dalam Radius`, `Di Luar Radius`, `Akurasi Tidak Mencukupi`, `Lokasi Belum Tersedia`, `Sesi Belum Dibuka`, `Sesi Sudah Ditutup`, atau `Backend Tidak Tersedia`.
+4. Klik **Konfirmasi Kehadiran**:
+   - Dalam `gracePeriodMinutes` -> `on_time` tanpa tagihan.
+   - Melewati `gracePeriodMinutes` -> `late` + tagihan denda otomatis + notifikasi `bill_created`.
 
-- Ini aplikasi demo lokal, bukan autentikasi server. Pemilihan peran bukan pemberian hak akses produksi.
-- Pada web, sesi login, status sesi, dan presensi disimpan di localStorage browser dengan kunci `presensi-praktikum-demo-v1`. Kata sandi tidak disimpan.
-- Keluar menghapus identitas login tetapi mempertahankan sesi dan catatan demo. Login dengan NIM lain dapat dipakai untuk mencoba peserta lain.
-- Data tidak disinkronkan antarperangkat/browser atau secara langsung antartab. Pada aplikasi native, data hanya bertahan selama proses aplikasi terbuka.
-- Rekap menghitung kehadiran yang tercatat. Tidak ada daftar peserta terdaftar untuk menghitung persentase kehadiran kelas atau jumlah peserta absen.
-- Sesi selesai tidak dapat dibuka kembali. Untuk mengulang demo dari awal di web, hapus hanya kunci localStorage demo tersebut melalui browser DevTools lalu refresh.
+### 6. Pembayaran Midtrans Snap Sandbox & Pengajuan Izin
+1. Dari notifikasi atau menu **Tagihan** (`/bills`), buka detail tagihan -> klik **Bayar via Midtrans Sandbox** -> selesaikan simulasi pembayaran -> cek status berubah **Lunas** (`paid`) tanpa mengubah riwayat keterlambatan presensi.
+2. Pada sesi lain yang belum dipresensi, Praktikan mengajukan izin di `/leave` (diklasifikasikan Gemini AI Free Tier), lalu Asprak menyetujui izin menjadi `excused_absence` tanpa denda.
 
-## Pemeriksaan
-
-```sh
-npx tsc --noEmit
-npm run lint
-npm run test:demo
-npx expo export --platform web
-npx expo export --platform android
-```
-
-Tes logika memeriksa fungsi validasi bersama, identitas kosong/spasi, peran, sesi hilang/belum dibuka/selesai, duplikasi per NIM dan sesi, waktu Jakarta termasuk pergantian hari, pembukaan/penutupan sesi, isolasi identitas, konsistensi saat ganti peran, validasi data tersimpan, dan logout. Modal dan navigasi perlu pemeriksaan UI sesuai checklist di atas; tes reducer tidak menjalankan komponen React Native.
+### 7. Dashboard KPI & Keuangan Real-Time (Aslab)
+1. Kembali ke akun **Aslab** -> buka **Dashboard** (`/home`) dan **Keuangan** (`/finance`).
+2. Ubah filter periode & tanggal riwayat WIB untuk melihat rekap presensi, jumlah denda belum lunas, dan pemasukan terverifikasi secara real-time.

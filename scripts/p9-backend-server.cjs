@@ -28,6 +28,11 @@ const {
   handleMidtransWebhook,
 } = require('./modules/midtransPaymentService.cjs');
 const { verifyGeminiFreeTierModel, handleP9LeaveClassify } = require('./modules/geminiClassifierP9.cjs');
+const {
+  handleRegisterDeviceToken,
+  handleUnregisterDeviceToken,
+  handleBusinessNotificationEvent,
+} = require('./modules/fcmNotificationService.cjs');
 
 const HOST = process.env.P9_BACKEND_HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 const PORT = Number(process.env.P9_BACKEND_PORT || process.env.PORT || 3003);
@@ -35,7 +40,7 @@ const PORT = Number(process.env.P9_BACKEND_PORT || process.env.PORT || 3003);
 const ALLOWED_ORIGINS = new Set(
   (
     process.env.P9_ALLOWED_ORIGINS ||
-    'http://localhost:8083,http://127.0.0.1:8083'
+    'http://localhost:8081,http://localhost:8083,http://127.0.0.1:8083,https://praktiku-p9-kel10.web.app,https://praktiku-p9-kel10.firebaseapp.com'
   )
     .split(',')
     .map((s) => s.trim())
@@ -146,6 +151,7 @@ function createP9Server() {
           firebaseMode: adminState.mode,
           firebaseProjectId: adminState.projectId,
           firebaseError: adminState.ready ? null : adminState.error,
+          fcmAdminReady: Boolean(adminState.messaging),
           locationValidationReady: adminState.ready,
           geminiConnected: geminiState.geminiConnected,
           model: geminiState.model,
@@ -222,6 +228,24 @@ function createP9Server() {
       const statusMatch = pathname.match(/^\/api\/payments\/([A-Za-z0-9_-]{4,120})\/status$/);
       if (req.method === 'GET' && statusMatch) {
         await handleGetPaymentStatus(req, res, statusMatch[1], ctxBase);
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/devices/register') {
+        const rawBody = await readRequestBody(req, DEFAULT_MAX_BODY_BYTES);
+        await handleRegisterDeviceToken(req, res, { ...ctxBase, rawBody });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/devices/unregister') {
+        const rawBody = await readRequestBody(req, DEFAULT_MAX_BODY_BYTES);
+        await handleUnregisterDeviceToken(req, res, { ...ctxBase, rawBody });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/notifications/event') {
+        const rawBody = await readRequestBody(req, DEFAULT_MAX_BODY_BYTES);
+        await handleBusinessNotificationEvent(req, res, { ...ctxBase, rawBody });
         return;
       }
 

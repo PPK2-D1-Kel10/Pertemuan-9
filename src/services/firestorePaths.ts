@@ -31,6 +31,8 @@ export type P9SubCollection =
   | 'bills'
   | 'payments'
   | 'notifications'
+  | 'deviceTokens'
+  | 'notificationOutbox'
   | 'invitations'
   | 'auditLogs';
 

@@ -6,10 +6,11 @@ const {
   p9Col,
   isEmulatorMode,
 } = require('./firebaseAdminBackend.cjs');
+const { dispatchBusinessNotification } = require('./fcmNotificationService.cjs');
 
 const EARTH_RADIUS_METERS = 6371000;
 const DEFAULT_RADIUS_METERS = 100;
-const DEFAULT_MAX_ACCURACY_METERS = 50;
+const DEFAULT_MAX_ACCURACY_METERS = 100;
 const DEFAULT_GRACE_PERIOD_MINUTES = 10;
 const MAX_LOCATION_AGE_MS = 120000;
 
@@ -165,7 +166,10 @@ async function handleP9AttendanceCheckIn(req, res, { rawBody, corsOrigin, sendJs
     sendJson(
       res,
       400,
-      { error: 'Lokasi perangkat belum dapat ditemukan. Pastikan layanan lokasi aktif dan coba kembali.' },
+      {
+        error: 'Lokasi perangkat belum dapat ditemukan. Pastikan layanan lokasi aktif dan coba kembali.',
+        reasonCode: 'invalid_coordinates',
+      },
       corsOrigin
     );
     return;
@@ -174,13 +178,24 @@ async function handleP9AttendanceCheckIn(req, res, { rawBody, corsOrigin, sendJs
     sendJson(
       res,
       400,
-      { error: 'Data lokasi sudah kedaluwarsa. Tekan Perbarui Lokasi untuk mengambil posisi terbaru.' },
+      {
+        error: 'Data lokasi sudah kedaluwarsa. Tekan Perbarui Lokasi untuk mengambil posisi terbaru.',
+        reasonCode: 'stale_location',
+      },
       corsOrigin
     );
     return;
   }
   if (!Number.isFinite(accuracyMeters) || accuracyMeters <= 0) {
-    sendJson(res, 400, { error: 'Akurasi lokasi belum mencukupi. Coba periksa lokasi kembali.' }, corsOrigin);
+    sendJson(
+      res,
+      400,
+      {
+        error: 'Akurasi lokasi belum mencukupi. Coba periksa lokasi kembali.',
+        reasonCode: 'poor_accuracy',
+      },
+      corsOrigin
+    );
     return;
   }
 
@@ -209,10 +224,10 @@ async function handleP9AttendanceCheckIn(req, res, { rawBody, corsOrigin, sendJs
       const sessionData = sessionSnap.data() || {};
       const status = String(sessionData.status || '');
       if (status === 'closed' || status === 'Selesai') {
-        throw createHttpError(400, 'Sesi presensi sudah ditutup oleh Asprak.');
+        throw createHttpError(400, 'Sesi presensi sudah ditutup oleh Asprak.', { reasonCode: 'session_closed' });
       }
       if (status !== 'open' && status !== 'Berlangsung') {
-        throw createHttpError(400, 'Sesi presensi belum dibuka oleh Asprak.');
+        throw createHttpError(400, 'Sesi presensi belum dibuka oleh Asprak.', { reasonCode: 'session_not_open' });
       }
 
       // Ambil konfigurasi dari policySnapshot sesi (dibekukan saat sesi dibuka)
@@ -288,16 +303,29 @@ async function handleP9AttendanceCheckIn(req, res, { rawBody, corsOrigin, sendJs
       // Hitung ulang jarak Haversine di sisi server (abaikan nilai jarak dari klien!)
       const distanceMeters = calculateHaversineDistanceMeters(labLat, labLon, userLat, userLon);
       if (accuracyMeters > maxAccuracyMeters) {
-        throw createHttpError(422, 'Akurasi lokasi belum mencukupi. Coba periksa lokasi kembali.', {
-          distanceMeters,
-          accuracyMeters,
-        });
+        throw createHttpError(
+          422,
+          `Akurasi lokasi perangkat (±${Math.round(accuracyMeters)} m) melebihi batas maksimum (${maxAccuracyMeters} m). Pindah ke area dengan sinyal GPS lebih baik lalu perbarui lokasi.`,
+          {
+            reasonCode: 'poor_accuracy',
+            distanceMeters,
+            radiusMeters,
+            accuracyMeters,
+            maxAccuracyMeters,
+          }
+        );
       }
       if (distanceMeters > radiusMeters) {
         throw createHttpError(
           422,
-          'Anda berada di luar radius laboratorium. Silakan mendekat ke lokasi praktikum.',
-          { distanceMeters, radiusMeters }
+          `Anda berada di luar radius laboratorium (${Math.round(distanceMeters)} m dari batas ${radiusMeters} m). Silakan mendekat ke lokasi praktikum.`,
+          {
+            reasonCode: 'outside_radius',
+            distanceMeters,
+            radiusMeters,
+            accuracyMeters,
+            maxAccuracyMeters,
+          }
         );
       }
       if (
@@ -307,8 +335,14 @@ async function handleP9AttendanceCheckIn(req, res, { rawBody, corsOrigin, sendJs
       ) {
         throw createHttpError(
           422,
-          'Akurasi lokasi belum mencukupi di batas radius. Coba periksa lokasi kembali.',
-          { distanceMeters, radiusMeters }
+          `Akurasi lokasi (±${Math.round(accuracyMeters)} m) belum mencukupi di batas radius (${Math.round(distanceMeters)}/${radiusMeters} m). Coba periksa lokasi kembali.`,
+          {
+            reasonCode: 'poor_accuracy',
+            distanceMeters,
+            radiusMeters,
+            accuracyMeters,
+            maxAccuracyMeters,
+          }
         );
       }
 
@@ -427,6 +461,21 @@ async function handleP9AttendanceCheckIn(req, res, { rawBody, corsOrigin, sendJs
         bill: createdBill ? { id: billId, ...createdBill, serverTimestamp: undefined } : null,
       };
     });
+
+    if (result.bill) {
+      await dispatchBusinessNotification(db, {
+        eventKey: `bill_${result.bill.id}`,
+        type: 'bill_created',
+        title: 'Tagihan Denda Keterlambatan',
+        message: `Anda tercatat terlambat ${result.bill.lateDurationSeconds} detik pada ${result.bill.practicumName} (${result.bill.labName}). Tagihan denda ${formatRupiah(result.bill.amount)} telah dibuat.`,
+        link: `/bills/${result.bill.id}`,
+        recipientUids: [caller.uid],
+        billId: result.bill.id,
+        sessionId,
+        labId: result.bill.labId || null,
+        skipInAppWrite: true,
+      }).catch(() => {});
+    }
 
     sendJson(
       res,

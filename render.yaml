@@ -1,4 +1,14 @@
-# Render Free Web Service Blueprint — PraktiKu Backend Pertemuan-9
+# Render Free Web Service Config — PraktiKu Backend Pertemuan-9
+# CATATAN PENTING (Rp0 / Tanpa Kartu Kredit):
+# Render Blueprint kadang meminta verifikasi kartu pembayaran.
+# Gunakan cara GRATIS tanpa kartu kredit:
+# Render Dashboard -> New -> Web Service (Manual) -> Connect repo PPK2-D1-Kel10/Pertemuan-9
+#   - Branch: main
+#   - Runtime: Node
+#   - Build Command: npm install --omit=dev
+#   - Start Command: node scripts/p9-backend-server.cjs
+#   - Instance Type: Free ($0/bulan, tanpa kartu kredit)
+#   - Health Check Path: /health
 # Zero secrets di file ini! Semua kredensial diisi aman di Render Dashboard -> Environment.
 services:
   - type: web
@@ -30,4 +40,4 @@ services:
       - key: MIDTRANS_PUBLIC_BASE_URL
         sync: false
       - key: P9_ALLOWED_ORIGINS
-        value: http://localhost:8083,http://127.0.0.1:8083
+        value: https://praktiku-p9-kel10.web.app,https://praktiku-p9-kel10.firebaseapp.com,http://localhost:8083,http://127.0.0.1:8083

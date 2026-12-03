@@ -45,9 +45,9 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!user || isAslab) return;
-    const unsub = subscribeSessions(setSessions, isAsprak ? user.uid : undefined);
+    const unsub = subscribeSessions(setSessions);
     return () => unsub();
-  }, [user, isAslab, isAsprak]);
+  }, [user, isAslab]);
 
   useEffect(() => {
     if (!user || isAslab || isAsprak) return;
@@ -61,12 +61,25 @@ export default function HomeScreen() {
     };
   }, [user, isAslab, isAsprak]);
 
-  const asprakSessionIds = useMemo(() => sessions.map((s) => s.id), [sessions]);
-  const asprakSessionKey = asprakSessionIds.join(',');
   const asprakLabIds = useMemo(
-    () => memberships.filter((m) => m.role === 'asprak').map((m) => m.labId),
+    () => memberships.filter((m) => m.status === 'active' && m.role === 'asprak').map((m) => m.labId),
     [memberships]
   );
+  const praktikanLabIds = useMemo(
+    () => memberships.filter((m) => m.status === 'active' && m.role === 'praktikan').map((m) => m.labId),
+    [memberships]
+  );
+  const visibleSessions = useMemo(() => {
+    if (isAsprak) {
+      const labSet = new Set(asprakLabIds);
+      return sessions.filter((s) => s.assistantUid === user?.uid || (s.labId && labSet.has(s.labId)));
+    }
+    const labSet = new Set(praktikanLabIds);
+    return sessions.filter((s) => (s.labId ? labSet.has(s.labId) : false));
+  }, [isAsprak, asprakLabIds, praktikanLabIds, sessions, user?.uid]);
+
+  const asprakSessionIds = useMemo(() => visibleSessions.map((s) => s.id), [visibleSessions]);
+  const asprakSessionKey = asprakSessionIds.join(',');
   const asprakLabKey = asprakLabIds.join(',');
 
   useEffect(() => {
@@ -87,10 +100,10 @@ export default function HomeScreen() {
   }
 
   const displayName = profile?.name || user?.displayName || user?.email?.split('@')[0] || 'Pengguna';
-  const activeAssistantAttendance = isAsprak && sessions.length ? assistantAttendance : [];
-  const liveSessions = sessions.filter((s) => getSessionStatusLabel(s.status) === 'Berlangsung');
-  const upcomingSessions = sessions.filter((s) => getSessionStatusLabel(s.status) === 'Belum Dibuka');
-  const nearestSession = liveSessions[0] || upcomingSessions[0] || sessions[0] || null;
+  const activeAssistantAttendance = isAsprak && visibleSessions.length ? assistantAttendance : [];
+  const liveSessions = visibleSessions.filter((s) => getSessionStatusLabel(s.status) === 'Berlangsung');
+  const upcomingSessions = visibleSessions.filter((s) => getSessionStatusLabel(s.status) === 'Belum Dibuka');
+  const nearestSession = liveSessions[0] || upcomingSessions[0] || visibleSessions[0] || null;
   const pendingLeaves = leaveRequests.filter((l) => l.status === 'pending');
   const unpaidBills = myBills.filter((b) => b.status === 'unpaid');
   const unpaidTotal = unpaidBills.reduce((s, b) => s + b.amount, 0);
@@ -103,7 +116,7 @@ export default function HomeScreen() {
         { label: 'Izin Menunggu', count: pendingLeaves.length, icon: 'document-text-outline' as const },
       ]
     : [
-        { label: 'Total Sesi', count: sessions.length, icon: 'calendar-outline' as const },
+        { label: 'Total Sesi', count: visibleSessions.length, icon: 'calendar-outline' as const },
         { label: 'Sesi Dibuka', count: liveSessions.length, icon: 'radio-outline' as const },
         { label: 'Kehadiran Saya', count: myAttendance.length, icon: 'checkmark-circle-outline' as const },
         { label: 'Tagihan Aktif', count: unpaidBills.length, icon: 'card-outline' as const },

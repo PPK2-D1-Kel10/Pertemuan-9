@@ -1,13 +1,37 @@
-import { Stack } from 'expo-router';
-import { AuthProvider } from '@/context/AuthContext';
+import { useEffect } from 'react';
+import { router, Stack } from 'expo-router';
+import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { DemoProvider } from '@/context/DemoContext';
+import { enablePushNotifications, startNativePushListeners } from '@/services/fcmService';
 
 export { ErrorBoundary } from 'expo-router';
+
+function PushLifecycleBridge() {
+  const { user } = useAuth();
+
+  useEffect(() => {
+    const stop = startNativePushListeners((link) => {
+      if (link.startsWith('/')) {
+        router.push(link as any);
+      }
+    });
+    return () => stop();
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    // Hanya menyinkronkan ulang token secara diam-diam JIKA izin sudah pernah diberikan sebelumnya
+    void enablePushNotifications({ silentIfNotGranted: true });
+  }, [user]);
+
+  return null;
+}
 
 export default function RootLayout() {
   return (
     <AuthProvider>
       <DemoProvider>
+        <PushLifecycleBridge />
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="index" options={{ title: 'Login | PraktiKu' }} />
           <Stack.Screen name="register" options={{ title: 'Daftar Akun | PraktiKu' }} />

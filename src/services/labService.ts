@@ -358,6 +358,7 @@ export async function bulkImportPraktikan(labId: string, rows: Record<string, st
     linkedExistingCount: number;
     invitedCount: number;
     skippedCount: number;
+    skipped?: { email: string; reason: string }[];
   }>('/api/aslab/bulk-import/praktikan', { labId, rows });
 }
 
@@ -367,6 +368,7 @@ export async function bulkImportAsprak(labId: string, rows: Record<string, strin
     linkedExistingCount: number;
     invitedCount: number;
     skippedCount: number;
+    skipped?: { email: string; reason: string }[];
   }>('/api/aslab/bulk-import/asprak', { labId, rows });
 }
 

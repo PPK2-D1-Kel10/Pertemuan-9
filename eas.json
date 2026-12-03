@@ -16,6 +16,7 @@
       },
       "env": {
         "EXPO_PUBLIC_USE_FIREBASE_EMULATOR": "false",
+        "EXPO_PUBLIC_FIREBASE_VAPID_KEY": "BC3oyokfiU3gzbaIH5op3IP6nRkVNXh2jjrMWP5VgRioKVFcRMa4NQx9rqyKApduVRI_3KhKRzloPaN9HJlnXB8",
         "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyDB3Eelu_0E1-GBaCet1dUi8SWJmhieCbg",
         "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "zerovaapp.firebaseapp.com",
         "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "zerovaapp",

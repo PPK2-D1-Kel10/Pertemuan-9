@@ -82,9 +82,9 @@ npm run web
 | **Izayunus13 (Zandhika13)** | Peta satelit radius Esri World Imagery (`LocationRadiusView.tsx`, proyeksi Web Mercator `project`), integrasi layer Satelit, pengumpul GPS terbaik maks 20 detik (early stop ≤ 20 m), deteksi Android mock location (fake GPS), dan penolakan fix tanpa akurasi valid. |
 
 ## 6. Satu URL Web & Satu Backend Bersama
-- **Shared Web URL (LIVE — Firebase Hosting Spark Rp0)**: **`https://praktiku-p9-kel10.web.app`** (dedicated site `praktiku-p9-kel10`, Service Worker `/firebase-messaging-sw.js` aktif HTTP 200; tidak menyentuh `zerovaapp.web.app`).
-- **Firestore Cloud (`zerovaapp`, `/pertemuan9Data/app`)**: Rules terbaru (`deviceTokens`, `notificationOutbox`, `roomBookings`, 3-role RBAC) sudah **LIVE**.
-- **Shared Backend HTTPS**: **Belum live** — menunggu deployment manual ke Render *Manual Web Service (Free)* atau Hugging Face Spaces *Docker Free* (`Dockerfile`) dan pengisian `EXPO_PUBLIC_BACKEND_URL` + `EXPO_PUBLIC_FIREBASE_VAPID_KEY` (lihat [SHARED_WEB_AND_DEPLOY.md](./SHARED_WEB_AND_DEPLOY.md)).
+- **Shared Web URL (LIVE — Firebase Hosting Spark Rp0)**: **`https://praktiku-p9-kel10.web.app`** (dedicated site `praktiku-p9-kel10`, `EXPO_PUBLIC_FIREBASE_VAPID_KEY` terpasang, Service Worker `/firebase-messaging-sw.js` aktif HTTP 200; tidak menyentuh `zerovaapp.web.app`).
+- **Firestore Cloud & FCM IAM (`zerovaapp`, `/pertemuan9Data/app`)**: Rules terbaru (`deviceTokens`, `notificationOutbox`, `roomBookings`, 3-role RBAC) sudah **LIVE**, dan role IAM `Firebase Cloud Messaging API Admin` sudah **AKTIF & TERVERIFIKASI** (live dry-run PASS).
+- **Shared Backend HTTPS**: **Belum live** — Render Free meminta verifikasi kartu $1 (dibatalkan demi Rp0 tanpa kartu); alternatif terverifikasi tanpa kartu adalah **alwaysdata Free** (`https://www.alwaysdata.com/en/register/`, 100 MB, Node.js + Let's Encrypt HTTPS, menunggu login/registrasi akun oleh pemilik proyek). Lihat [SHARED_WEB_AND_DEPLOY.md](./SHARED_WEB_AND_DEPLOY.md).
 - **Akun Demo Cloud `zerovaapp`**: `aslab.demo@praktiku.undip.ac.id`, `asisten.demo@praktiku.undip.ac.id`, `praktikan.demo@praktiku.undip.ac.id` (password dibagikan terpisah di luar Git).
 
 ---

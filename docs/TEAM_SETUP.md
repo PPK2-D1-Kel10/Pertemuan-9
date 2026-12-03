@@ -1,6 +1,13 @@
-# Panduan Setup Anggota Kelompok — PraktiKu Pertemuan-9
+# Panduan Setup & Sinkronisasi Tim — PraktiKu Pertemuan-9 (Sprint 4)
 
-Panduan singkat agar seluruh anggota kelompok dapat menjalankan, menguji, atau mengakses aplikasi PraktiKu tanpa bergantung pada laptop satu orang.
+Repository resmi pusat pengembangan PraktiKu (Sprint 4 & seterusnya):
+`https://github.com/PPK2-D1-Kel10/Pertemuan-9`
+
+> **Pembagian Repository Resmi Kelompok 10:**
+> - `Pertemuan-6` — Snapshot Sprint 1
+> - `Pertemuan-7` — Snapshot Sprint 2
+> - `Pertemuan-8` — Snapshot Sprint 3 (QR, enrollment, geolocation SRS-01, AI proxy)
+> - `Pertemuan-9` — **Aplikasi Utama Sprint 4** (3 Role, 3 Bulk CSV, Room Booking, Peta Standar & Satelit, GPS 20s + anti-mock, Denda, Midtrans Sandbox, Real FCM, Shared Web)
 
 ---
 
@@ -12,7 +19,7 @@ cd Pertemuan-9
 npm install
 ```
 
-## 2. Konfigurasi File `.env` (Frontend Expo — Tanpa Secret!)
+## 2. Konfigurasi File `.env` (Frontend Expo — Aman, Tanpa Secret!)
 
 Salin template:
 
@@ -21,41 +28,60 @@ cp .env.example .env
 ```
 
 Isi variabel publik berikut pada `.env`:
-- `EXPO_PUBLIC_FIREBASE_API_KEY` ... `EXPO_PUBLIC_FIREBASE_APP_ID` (konfigurasi Web Firebase project `zerovaapp`).
+- `EXPO_PUBLIC_FIREBASE_API_KEY` ... `EXPO_PUBLIC_FIREBASE_APP_ID` (konfigurasi Web Firebase Cloud project `zerovaapp`, namespace `/pertemuan9Data/app`).
 - `EXPO_PUBLIC_BACKEND_URL`:
   - Kosongkan jika menjalankan backend lokal laptop (`http://127.0.0.1:3003`).
-  - Isi URL HTTPS publik backend (mis. `https://praktiku-p9-backend.onrender.com`) untuk mengakses Cloud backend dari perangkat mana saja.
+  - Isi URL HTTPS publik backend bersama (mis. `https://praktiku-p9-backend.onrender.com`) untuk akses multi-device tanpa laptop lokal.
 - `EXPO_PUBLIC_FIREBASE_VAPID_KEY`: Web Push VAPID public key dari Firebase Console (untuk Web Push FCM).
 
-> **JANGAN PERNAH** memasukkan `FIREBASE_SERVICE_ACCOUNT_JSON`, `GEMINI_API_KEY`, `MIDTRANS_SERVER_KEY`, atau password demo ke `.env` atau Git!
+> **KEAMANAN:** Jangan pernah menyimpan `FIREBASE_SERVICE_ACCOUNT_JSON`, `GEMINI_API_KEY`, `MIDTRANS_SERVER_KEY`, atau password akun demo ke `.env` maupun Git.
 
-## 3. Menjalankan Lokal (Web + Backend)
+## 3. Menjalankan Aplikasi
 
 ```bash
+# Mode lokal (Backend :3003 + Expo Web :8083)
 npm run demo:laptop
+
+# Web saja
+npm run web
 ```
 
-- Web UI: `http://localhost:8083`
-- Backend Health: `http://127.0.0.1:3003/health`
+## 4. Alur Git Tim (Pull, Feature Branch & Penyelesaian Konflik)
 
-## 4. Menjalankan Pengujian
+1. **Selalu sinkronkan `main` sebelum mulai fitur baru**:
+   ```bash
+   git checkout main
+   git pull origin main
+   ```
+2. **Buat feature branch terpisah (jangan commit langsung ke `main`)**:
+   ```bash
+   git checkout -b feature/<nama-fitur-singkat>
+   ```
+3. **Jika muncul merge conflict saat update dari `main`**:
+   ```bash
+   git fetch origin
+   git merge origin/main
+   # Selesaikan konflik secara semantik (pertahankan fitur anggota + fitur sendiri)
+   npx tsc --noEmit
+   npx eslint src
+   npm run test:p9:unit
+   npm run test:gps
+   npm run test:booking
+   git add -A
+   git commit
+   git push -u origin feature/<nama-fitur-singkat>
+   ```
+4. **Buka Pull Request ke `main`** dan tunggu review/persetujuan anggota kelompok (jangan force push ke branch bersama).
 
-```bash
-npx tsc --noEmit
-npx eslint src
-npm run test:p9:unit
-npm run test:location
-npm run test:booking
-npm run build:web
-```
+## 5. Pembagian Kontribusi Anggota Kelompok 10
 
-Untuk pengujian Emulator Rules & Backend E2E (butuh Firebase CLI + Java):
+| Anggota | Kontribusi Utama yang Dipertahankan |
+| :--- | :--- |
+| **berelax-1 (Fazl)** | Arsitektur 3 role (Aslab/Asprak/Praktikan), manajemen lab, 3 Bulk Insert CSV + perbaikan Asprak insert, presensi lokasi + grace period + denda otomatis, Midtrans Snap Sandbox & webhook SHA-512, Gemini AI Free Tier, Real FCM (Web/Android/Backend + outbox), peta interaktif lintas platform, diagnostik lokasi, dan kesiapan Shared Web Hosting. |
+| **novelyac** | Room Booking anti-bentrok (`BookingFields.tsx`, `bookingService.ts`, `booking.ts`, `test-booking.cjs`), validasi jadwal WIB, pengelolaan tanggal riwayat Dashboard Aslab, serta QR & enrollment pada Pertemuan-8. |
+| **Izayunus13 (Zandhika13)** | Peta satelit radius Esri World Imagery (`LocationRadiusView.tsx`, proyeksi Web Mercator `project`), integrasi layer Satelit, pengumpul GPS terbaik maks 20 detik (early stop ≤ 20 m), deteksi Android mock location (fake GPS), dan penolakan fix tanpa akurasi valid. |
 
-```bash
-firebase --project zerovaapp emulators:exec --only "auth,firestore" "node scripts/test-p9-emulator-rules.cjs && node scripts/test-p9-backend-e2e.cjs && node scripts/test-booking.cjs --emulator && node scripts/test-p9-final-improvements.cjs"
-```
-
-## 5. Akses Multi-Device via Shared Web (Setelah Deploy Disetujui)
-- Link Web HTTPS bersama: `https://praktiku-p9-kel10.web.app`
-- Semua anggota kelompok dapat login langsung di browser HP/laptop masing-masing menggunakan akun Firebase Cloud `zerovaapp`.
-- Untuk menguji presensi lokasi di lokasi kampus/demo: pastikan Aslab telah mengkalibrasi titik lab pada menu `/labs` (lihat [LAB_LOCATION_GUIDE.md](./LAB_LOCATION_GUIDE.md)).
+## 6. Satu URL Web & Satu Backend Bersama (Setelah Deploy Disetujui)
+- **Shared Web URL (dedicated site)**: `https://praktiku-p9-kel10.web.app` (via `firebase.hosting.p9.json`, tidak menyentuh `zerovaapp.web.app`).
+- **Shared Backend HTTPS**: Render Manual Web Service Free (atau Hugging Face Spaces Docker Free via `Dockerfile`) — lihat [SHARED_WEB_AND_DEPLOY.md](./SHARED_WEB_AND_DEPLOY.md).
+- **Akun Demo Cloud `zerovaapp`**: `aslab.demo@praktiku.undip.ac.id`, `asisten.demo@praktiku.undip.ac.id`, `praktikan.demo@praktiku.undip.ac.id` (password disimpan terpisah di luar Git).

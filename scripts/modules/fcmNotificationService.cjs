@@ -59,8 +59,12 @@ const TRANSIENT_FCM_CODES = new Set([
  * Jika token sebelumnya terdaftar pada akun lain (ganti akun tanpa logout),
  * token langsung dipindahkan ke UID baru agar akun lama tidak menerima notifikasi lagi.
  */
-async function handleRegisterDeviceToken(req, res, { rawBody, corsOrigin, sendJson }) {
+async function handleRegisterDeviceToken(req, res, { rawBody, corsOrigin, sendJson, isRateLimited }) {
   const caller = await authenticateRequest(req);
+  if (isRateLimited && isRateLimited(`dev-reg:${caller.uid}`)) {
+    sendJson(res, 429, { error: 'Terlalu banyak permintaan registrasi perangkat. Coba lagi sebentar.' }, corsOrigin);
+    return;
+  }
 
   let body;
   try {
@@ -126,8 +130,12 @@ async function handleRegisterDeviceToken(req, res, { rawBody, corsOrigin, sendJs
  * POST /api/devices/unregister
  * Menonaktifkan token perangkat saat logout / pergantian akun / izin dicabut.
  */
-async function handleUnregisterDeviceToken(req, res, { rawBody, corsOrigin, sendJson }) {
+async function handleUnregisterDeviceToken(req, res, { rawBody, corsOrigin, sendJson, isRateLimited }) {
   const caller = await authenticateRequest(req, { requireProfile: false });
+  if (isRateLimited && isRateLimited(`dev-unreg:${caller.uid}`)) {
+    sendJson(res, 429, { error: 'Terlalu banyak permintaan pencabutan perangkat. Coba lagi sebentar.' }, corsOrigin);
+    return;
+  }
 
   let body;
   try {
@@ -505,8 +513,12 @@ async function resolveLabRecipients(db, labId, { includePraktikan = false, inclu
  * Endpoint tepercaya untuk memicu notifikasi FCM + in-app dari event sesi, izin, dan booking ruangan.
  * Otorisasi & daftar penerima 100% dihitung ulang di sisi server dari Firestore (tidak mempercayai recipient dari client).
  */
-async function handleBusinessNotificationEvent(req, res, { rawBody, corsOrigin, sendJson }) {
+async function handleBusinessNotificationEvent(req, res, { rawBody, corsOrigin, sendJson, isRateLimited }) {
   const caller = await authenticateRequest(req);
+  if (isRateLimited && isRateLimited(`fcm-evt:${caller.uid}`)) {
+    sendJson(res, 429, { error: 'Terlalu banyak permintaan notifikasi dalam 1 menit. Coba lagi sebentar.' }, corsOrigin);
+    return;
+  }
 
   let body;
   try {

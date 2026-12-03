@@ -329,7 +329,11 @@ export async function openSession(sessionId: string): Promise<void> {
     throw new Error(`Sesi tidak dapat dibuka sebelum lokasi laboratorium valid: ${labCheck.message}`);
   }
 
-  const isDemoLab = Boolean(labData?.isDemo === true || labData?.labType === 'demo');
+  // Tipe DEMO sesi bersifat immutable setelah sesi dibuat: perubahan tipe lab tidak mengubah sesi reguler existing
+  const isDemoLab =
+    typeof data.isDemo === 'boolean'
+      ? data.isDemo
+      : Boolean(data.labType === 'demo' || labData?.isDemo === true || labData?.labType === 'demo');
   const policySnapshot: SessionPolicySnapshot = {
     labId: data.labId || '',
     labName: labCheck.labName,

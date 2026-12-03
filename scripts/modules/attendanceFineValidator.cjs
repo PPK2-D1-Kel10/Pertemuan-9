@@ -230,13 +230,16 @@ async function handleP9AttendanceCheckIn(req, res, { rawBody, corsOrigin, sendJs
           ? sessionData.lateFineAmount
           : 0;
 
-      // Ambil konfigurasi laboratorium langsung dari Firestore (otoritatif sisi server; tidak dapat dimanipulasi klien)
+      // Ambil konfigurasi laboratorium langsung dari Firestore (otoritatif sisi server; tidak dapat dimanipulasi klien).
+      // Tipe DEMO bersifat IMMUTABLE sejak sesi dibuat/dibuka: mengubah tipe lab kemudian TIDAK dapat mengubah sesi reguler berjalan menjadi DEMO.
       const labSnap = labId ? await tx.get(p9Doc(db, 'laboratories', labId)) : null;
       const labDocData = labSnap && labSnap.exists ? labSnap.data() || {} : {};
-      const isDemoSession = Boolean(
-        (labDocData.isDemo === true || labDocData.labType === 'demo') &&
-          (sessionData.isDemo === true || snapPolicy.isDemo === true || labDocData.isDemo === true)
-      );
+      const sessionExplicitDemo =
+        typeof snapPolicy.isDemo === 'boolean'
+          ? snapPolicy.isDemo === true
+          : sessionData.isDemo === true || sessionData.labType === 'demo';
+      const labIsDemo = labDocData.isDemo === true || labDocData.labType === 'demo';
+      const isDemoSession = Boolean(sessionExplicitDemo && labIsDemo);
 
       if (!isDemoSession && !isValidCoordinate(labLat, labLon)) {
         throw createHttpError(400, 'Konfigurasi koordinat laboratorium sesi ini belum lengkap.');

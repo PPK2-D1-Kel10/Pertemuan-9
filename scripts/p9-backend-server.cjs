@@ -162,6 +162,10 @@ function createP9Server() {
           midtransSignatureKeyConfigured: midtransCfg.hasDedicatedSignatureKey,
           midtransMockMode: midtransCfg.mockActive,
           webhookConfigured: midtransCfg.webhookConfigured,
+          runtimeFeatures: {
+            demoAnywhereImmutable: true,
+            midtransAuthoritativeSignature: true,
+          },
           uptime: process.uptime(),
         },
         corsOrigin

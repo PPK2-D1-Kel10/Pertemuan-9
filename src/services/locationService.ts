@@ -13,7 +13,7 @@ export type DeviceLocationReading = {
 };
 
 export type LocationServiceError = Error & {
-  code?: 'permission_denied' | 'services_disabled' | 'unavailable' | 'timeout';
+  code?: 'permission_denied' | 'services_disabled' | 'unavailable' | 'timeout' | 'mocked';
 };
 
 function createLocationError(
@@ -25,9 +25,73 @@ function createLocationError(
   return err;
 }
 
+// Stop early once a fix is this precise; otherwise keep the best fix seen within MAX_WAIT_MS.
+const TARGET_ACCURACY_METERS = 20;
+const MAX_WAIT_MS = 20000;
+
+type Fix = { latitude: number; longitude: number; accuracy: number | null | undefined; timestamp: number };
+
+/**
+ * Pantau posisi hingga akurasi <= TARGET_ACCURACY_METERS atau batas waktu habis,
+ * lalu kembalikan fix paling akurat. `start` memasang watcher dan mengembalikan fungsi stop.
+ */
+function collectBestFix(
+  source: DeviceLocationReading['source'],
+  start: (onFix: (fix: Fix) => void, onError: (err: LocationServiceError) => void) => Promise<() => void>
+): Promise<DeviceLocationReading> {
+  return new Promise((resolve, reject) => {
+    let best: DeviceLocationReading | null = null;
+    let done = false;
+    let stop: (() => void) | null = null;
+    let lastError: LocationServiceError | null = null;
+
+    const finish = (err?: LocationServiceError) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      stop?.();
+      if (best && !err) resolve(best);
+      else
+        reject(
+          err ??
+            lastError ??
+            createLocationError('Waktu pencarian lokasi habis. Pastikan sinyal GPS memadai lalu coba kembali.', 'timeout')
+        );
+    };
+    const timer = setTimeout(() => finish(), MAX_WAIT_MS);
+
+    const onFix = (fix: Fix) => {
+      // Ignore fixes without a usable accuracy: they cannot be trusted for attendance.
+      if (typeof fix.accuracy !== 'number' || !Number.isFinite(fix.accuracy) || fix.accuracy <= 0) return;
+      if (!best || fix.accuracy < best.accuracyMeters) {
+        best = {
+          latitude: fix.latitude,
+          longitude: fix.longitude,
+          accuracyMeters: fix.accuracy,
+          timestampMs: fix.timestamp || Date.now(),
+          permissionStatus: 'granted',
+          source,
+        };
+      }
+      if (best.accuracyMeters <= TARGET_ACCURACY_METERS) finish();
+    };
+    const onError = (err: LocationServiceError) => {
+      if (err.code === 'permission_denied' || err.code === 'mocked') finish(err);
+      else lastError = err;
+    };
+
+    start(onFix, onError).then(
+      (s) => (done ? s() : (stop = s)),
+      (err) => finish(err?.code ? err : createLocationError(UNAVAILABLE_MESSAGE, 'unavailable'))
+    );
+  });
+}
+
+const UNAVAILABLE_MESSAGE = 'Lokasi perangkat belum dapat ditemukan. Pastikan layanan lokasi aktif dan coba kembali.';
+
 /**
  * Mengambil lokasi foreground perangkat secara aman (hanya saat diminta pengguna).
- * Tidak meminta background location dan tidak melacak terus-menerus.
+ * Tidak meminta background location; watcher dihentikan begitu fix akurat didapat.
  */
 export async function requestAndGetCurrentLocation(): Promise<DeviceLocationReading> {
   if (Platform.OS === 'web') {
@@ -38,58 +102,32 @@ export async function requestAndGetCurrentLocation(): Promise<DeviceLocationRead
       );
     }
 
-    return new Promise<DeviceLocationReading>((resolve, reject) => {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const { latitude, longitude, accuracy } = pos.coords;
-          if (typeof latitude !== 'number' || typeof longitude !== 'number') {
-            reject(
-              createLocationError(
-                'Lokasi perangkat belum dapat ditemukan. Pastikan layanan lokasi aktif dan coba kembali.',
-                'unavailable'
-              )
-            );
-            return;
-          }
-          resolve({
-            latitude,
-            longitude,
-            accuracyMeters: typeof accuracy === 'number' && Number.isFinite(accuracy) ? accuracy : 0,
-            timestampMs: typeof pos.timestamp === 'number' ? pos.timestamp : Date.now(),
-            permissionStatus: 'granted',
-            source: 'web_geolocation',
-          });
-        },
-        (geoErr) => {
-          if (geoErr.code === geoErr.PERMISSION_DENIED) {
-            reject(
-              createLocationError(
-                'Izin lokasi diperlukan untuk melakukan presensi. Aktifkan izin lokasi melalui pengaturan browser/perangkat.',
-                'permission_denied'
-              )
-            );
-          } else if (geoErr.code === geoErr.TIMEOUT) {
-            reject(
-              createLocationError(
-                'Waktu pencarian lokasi habis. Pastikan GPS/lokasi aktif dan coba periksa lokasi kembali.',
-                'timeout'
-              )
-            );
-          } else {
-            reject(
-              createLocationError(
-                'Lokasi perangkat belum dapat ditemukan. Pastikan layanan lokasi aktif dan coba kembali.',
-                'unavailable'
-              )
-            );
-          }
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 12000,
-          maximumAge: 0,
-        }
+    return collectBestFix('web_geolocation', async (onFix, onError) => {
+      const id = navigator.geolocation.watchPosition(
+        (pos) =>
+          onFix({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracy: pos.coords.accuracy,
+            timestamp: pos.timestamp,
+          }),
+        (geoErr) =>
+          onError(
+            geoErr.code === geoErr.PERMISSION_DENIED
+              ? createLocationError(
+                  'Izin lokasi diperlukan untuk melakukan presensi. Aktifkan izin lokasi melalui pengaturan browser/perangkat.',
+                  'permission_denied'
+                )
+              : geoErr.code === geoErr.TIMEOUT
+                ? createLocationError(
+                    'Waktu pencarian lokasi habis. Pastikan GPS/lokasi aktif dan coba periksa lokasi kembali.',
+                    'timeout'
+                  )
+                : createLocationError(UNAVAILABLE_MESSAGE, 'unavailable')
+          ),
+        { enableHighAccuracy: true, timeout: MAX_WAIT_MS, maximumAge: 0 }
       );
+      return () => navigator.geolocation.clearWatch(id);
     });
   }
 
@@ -110,43 +148,31 @@ export async function requestAndGetCurrentLocation(): Promise<DeviceLocationRead
     );
   }
 
-  try {
-    const position = await Promise.race([
-      Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
-      }),
-      new Promise<never>((_, reject) =>
-        setTimeout(
-          () =>
-            reject(
-              createLocationError(
-                'Waktu pencarian lokasi habis. Pastikan sinyal GPS memadai lalu coba kembali.',
-                'timeout'
-              )
-            ),
-          12000
-        )
-      ),
-    ]);
-
-    return {
-      latitude: position.coords.latitude,
-      longitude: position.coords.longitude,
-      accuracyMeters:
-        typeof position.coords.accuracy === 'number' && Number.isFinite(position.coords.accuracy)
-          ? position.coords.accuracy
-          : 0,
-      timestampMs: typeof position.timestamp === 'number' ? position.timestamp : Date.now(),
-      permissionStatus: 'granted',
-      source: 'expo_location',
-    };
-  } catch (err: any) {
-    if (err?.code) throw err;
-    throw createLocationError(
-      'Lokasi perangkat belum dapat ditemukan. Pastikan layanan lokasi aktif dan coba kembali.',
-      'unavailable'
+  return collectBestFix('expo_location', async (onFix, onError) => {
+    const sub = await Location.watchPositionAsync(
+      { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 0 },
+      (loc) => {
+        // Android reports fake-GPS apps via `mocked`; never accept those for attendance.
+        if (loc.mocked) {
+          onError(
+            createLocationError(
+              'Terdeteksi lokasi palsu (mock location). Matikan aplikasi fake GPS lalu coba kembali.',
+              'mocked'
+            )
+          );
+          return;
+        }
+        onFix({
+          latitude: loc.coords.latitude,
+          longitude: loc.coords.longitude,
+          accuracy: loc.coords.accuracy,
+          timestamp: loc.timestamp,
+        });
+      },
+      () => onError(createLocationError(UNAVAILABLE_MESSAGE, 'unavailable'))
     );
-  }
+    return () => sub.remove();
+  });
 }
 
 export async function checkForegroundLocationPermission(): Promise<LocationPermissionState> {

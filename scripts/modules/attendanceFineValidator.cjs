@@ -150,10 +150,14 @@ async function handleP9AttendanceCheckIn(req, res, { rawBody, corsOrigin, sendJs
     return;
   }
 
-  const userLat = Number(parsedBody.latitude);
-  const userLon = Number(parsedBody.longitude);
-  const accuracyMeters = Number(parsedBody.accuracyMeters);
-  const timestampMs = Number(parsedBody.timestampMs);
+  const rawLat = parsedBody.latitude;
+  const rawLon = parsedBody.longitude;
+  const rawAcc = parsedBody.accuracyMeters;
+  const rawTs = parsedBody.timestampMs;
+  const userLat = rawLat === null || rawLat === undefined || rawLat === '' ? null : Number(rawLat);
+  const userLon = rawLon === null || rawLon === undefined || rawLon === '' ? null : Number(rawLon);
+  const accuracyMeters = rawAcc === null || rawAcc === undefined || rawAcc === '' ? null : Number(rawAcc);
+  const timestampMs = rawTs === null || rawTs === undefined || rawTs === '' ? null : Number(rawTs);
 
   // Server time resmi (hanya mengizinkan test clock override saat mode Emulator + flag khusus test!)
   const allowTestClock = isEmulatorMode() && process.env.P9_ALLOW_TEST_CLOCK === '1';
@@ -161,43 +165,6 @@ async function handleP9AttendanceCheckIn(req, res, { rawBody, corsOrigin, sendJs
     allowTestClock && Number.isFinite(Number(req.headers['x-test-now-ms']))
       ? Number(req.headers['x-test-now-ms'])
       : Date.now();
-
-  if (!isValidCoordinate(userLat, userLon)) {
-    sendJson(
-      res,
-      400,
-      {
-        error: 'Lokasi perangkat belum dapat ditemukan. Pastikan layanan lokasi aktif dan coba kembali.',
-        reasonCode: 'invalid_coordinates',
-      },
-      corsOrigin
-    );
-    return;
-  }
-  if (!Number.isFinite(timestampMs) || timestampMs <= 0 || serverNowMs - timestampMs > MAX_LOCATION_AGE_MS) {
-    sendJson(
-      res,
-      400,
-      {
-        error: 'Data lokasi sudah kedaluwarsa. Tekan Perbarui Lokasi untuk mengambil posisi terbaru.',
-        reasonCode: 'stale_location',
-      },
-      corsOrigin
-    );
-    return;
-  }
-  if (!Number.isFinite(accuracyMeters) || accuracyMeters <= 0) {
-    sendJson(
-      res,
-      400,
-      {
-        error: 'Akurasi lokasi belum mencukupi. Coba periksa lokasi kembali.',
-        reasonCode: 'poor_accuracy',
-      },
-      corsOrigin
-    );
-    return;
-  }
 
   const db = caller.db;
 
@@ -263,11 +230,20 @@ async function handleP9AttendanceCheckIn(req, res, { rawBody, corsOrigin, sendJs
           ? sessionData.lateFineAmount
           : 0;
 
-      if (!isValidCoordinate(labLat, labLon)) {
+      // Ambil konfigurasi laboratorium langsung dari Firestore (otoritatif sisi server; tidak dapat dimanipulasi klien)
+      const labSnap = labId ? await tx.get(p9Doc(db, 'laboratories', labId)) : null;
+      const labDocData = labSnap && labSnap.exists ? labSnap.data() || {} : {};
+      const isDemoSession = Boolean(
+        (labDocData.isDemo === true || labDocData.labType === 'demo') &&
+          (sessionData.isDemo === true || snapPolicy.isDemo === true || labDocData.isDemo === true)
+      );
+
+      if (!isDemoSession && !isValidCoordinate(labLat, labLon)) {
         throw createHttpError(400, 'Konfigurasi koordinat laboratorium sesi ini belum lengkap.');
       }
 
       // Validasi membership Praktikan pada lab atau kelas sesi ini
+      // Untuk sesi DEMO, wajib terdaftar aktif di membership khusus laboratorium DEMO (tidak bisa lewat enrollment reguler)
       let isMember = false;
       if (labId) {
         const memSnap = await tx.get(p9Doc(db, 'labMemberships', `${labId}_${caller.uid}`));
@@ -275,14 +251,19 @@ async function handleP9AttendanceCheckIn(req, res, { rawBody, corsOrigin, sendJs
           isMember = true;
         }
       }
-      if (!isMember && classId) {
+      if (!isMember && !isDemoSession && classId) {
         const enrollSnap = await tx.get(p9Doc(db, 'enrollments', `${classId}_${caller.uid}`));
         if (enrollSnap.exists) {
           isMember = true;
         }
       }
       if (!isMember) {
-        throw createHttpError(403, 'Anda tidak terdaftar sebagai Praktikan aktif pada laboratorium/kelas sesi ini.');
+        throw createHttpError(
+          403,
+          isDemoSession
+            ? 'Anda tidak memiliki otorisasi membership pada Laboratorium Demo ini.'
+            : 'Anda tidak terdaftar sebagai Praktikan aktif pada laboratorium/kelas sesi ini.'
+        );
       }
 
       // Cek konflik izin disetujui (excused_absence) & duplikasi presensi
@@ -300,50 +281,84 @@ async function handleP9AttendanceCheckIn(req, res, { rawBody, corsOrigin, sendJs
         throw createHttpError(409, 'Kehadiran Anda sudah tercatat pada sesi ini.');
       }
 
-      // Hitung ulang jarak Haversine di sisi server (abaikan nilai jarak dari klien!)
-      const distanceMeters = calculateHaversineDistanceMeters(labLat, labLon, userLat, userLon);
-      if (accuracyMeters > maxAccuracyMeters) {
-        throw createHttpError(
-          422,
-          `Akurasi lokasi perangkat (±${Math.round(accuracyMeters)} m) melebihi batas maksimum (${maxAccuracyMeters} m). Pindah ke area dengan sinyal GPS lebih baik lalu perbarui lokasi.`,
-          {
+      // Validasi lokasi ketat untuk sesi REGULER; pada sesi DEMO (ditentukan server-side), radius lokasi tidak diwajibkan
+      let distanceMeters = null;
+      let cleanAcc = null;
+      if (!isDemoSession) {
+        if (!isValidCoordinate(userLat, userLon)) {
+          throw createHttpError(
+            400,
+            'Lokasi perangkat belum dapat ditemukan. Pastikan layanan lokasi aktif dan coba kembali.',
+            { reasonCode: 'invalid_coordinates' }
+          );
+        }
+        if (!Number.isFinite(timestampMs) || timestampMs <= 0 || serverNowMs - timestampMs > MAX_LOCATION_AGE_MS) {
+          throw createHttpError(
+            400,
+            'Data lokasi sudah kedaluwarsa. Tekan Perbarui Lokasi untuk mengambil posisi terbaru.',
+            { reasonCode: 'stale_location' }
+          );
+        }
+        if (!Number.isFinite(accuracyMeters) || accuracyMeters <= 0) {
+          throw createHttpError(400, 'Akurasi lokasi belum mencukupi. Coba periksa lokasi kembali.', {
             reasonCode: 'poor_accuracy',
-            distanceMeters,
-            radiusMeters,
-            accuracyMeters,
-            maxAccuracyMeters,
-          }
-        );
-      }
-      if (distanceMeters > radiusMeters) {
-        throw createHttpError(
-          422,
-          `Anda berada di luar radius laboratorium (${Math.round(distanceMeters)} m dari batas ${radiusMeters} m). Silakan mendekat ke lokasi praktikum.`,
-          {
-            reasonCode: 'outside_radius',
-            distanceMeters,
-            radiusMeters,
-            accuracyMeters,
-            maxAccuracyMeters,
-          }
-        );
-      }
-      if (
-        distanceMeters >= radiusMeters * 0.9 &&
-        distanceMeters + accuracyMeters > radiusMeters &&
-        accuracyMeters > 15
-      ) {
-        throw createHttpError(
-          422,
-          `Akurasi lokasi (±${Math.round(accuracyMeters)} m) belum mencukupi di batas radius (${Math.round(distanceMeters)}/${radiusMeters} m). Coba periksa lokasi kembali.`,
-          {
-            reasonCode: 'poor_accuracy',
-            distanceMeters,
-            radiusMeters,
-            accuracyMeters,
-            maxAccuracyMeters,
-          }
-        );
+          });
+        }
+
+        distanceMeters = calculateHaversineDistanceMeters(labLat, labLon, userLat, userLon);
+        cleanAcc = Number(accuracyMeters.toFixed(1));
+
+        if (accuracyMeters > maxAccuracyMeters) {
+          throw createHttpError(
+            422,
+            `Akurasi lokasi perangkat (±${Math.round(accuracyMeters)} m) melebihi batas maksimum (${maxAccuracyMeters} m). Pindah ke area dengan sinyal GPS lebih baik lalu perbarui lokasi.`,
+            {
+              reasonCode: 'poor_accuracy',
+              distanceMeters,
+              radiusMeters,
+              accuracyMeters,
+              maxAccuracyMeters,
+            }
+          );
+        }
+        if (distanceMeters > radiusMeters) {
+          throw createHttpError(
+            422,
+            `Anda berada di luar radius laboratorium (${Math.round(distanceMeters)} m dari batas ${radiusMeters} m). Silakan mendekat ke lokasi praktikum.`,
+            {
+              reasonCode: 'outside_radius',
+              distanceMeters,
+              radiusMeters,
+              accuracyMeters,
+              maxAccuracyMeters,
+            }
+          );
+        }
+        if (
+          distanceMeters >= radiusMeters * 0.9 &&
+          distanceMeters + accuracyMeters > radiusMeters &&
+          accuracyMeters > 15
+        ) {
+          throw createHttpError(
+            422,
+            `Akurasi lokasi (±${Math.round(accuracyMeters)} m) belum mencukupi di batas radius (${Math.round(distanceMeters)}/${radiusMeters} m). Coba periksa lokasi kembali.`,
+            {
+              reasonCode: 'poor_accuracy',
+              distanceMeters,
+              radiusMeters,
+              accuracyMeters,
+              maxAccuracyMeters,
+            }
+          );
+        }
+      } else {
+        // Sesi DEMO: jika pengguna kebetulan mengirim koordinat valid, hitung jarak untuk info saja (tidak memblokir)
+        if (isValidCoordinate(labLat, labLon) && isValidCoordinate(userLat, userLon)) {
+          distanceMeters = calculateHaversineDistanceMeters(labLat, labLon, userLat, userLon);
+        }
+        if (Number.isFinite(accuracyMeters) && accuracyMeters > 0) {
+          cleanAcc = Number(accuracyMeters.toFixed(1));
+        }
       }
 
       // Evaluasi keterlambatan berdasarkan waktu mulai terjadwal & timestamp server
@@ -359,7 +374,6 @@ async function handleP9AttendanceCheckIn(req, res, { rawBody, corsOrigin, sendJs
       const checkedInAtIso = checkedInDate.toISOString();
       const attendanceTimeWib = `${formatWibTime(checkedInDate)} WIB`;
       const studentNim = caller.nim || caller.email.split('@')[0] || caller.uid;
-      const cleanAcc = Number(accuracyMeters.toFixed(1));
 
       const attendancePayload = {
         sessionId,
@@ -379,7 +393,10 @@ async function handleP9AttendanceCheckIn(req, res, { rawBody, corsOrigin, sendJs
         checkedInAt: checkedInAtIso,
         distanceMeters,
         locationAccuracyMeters: cleanAcc,
-        locationValidated: true,
+        locationValidated: !isDemoSession,
+        locationBypassReason: isDemoSession ? 'demo_anywhere' : null,
+        isDemo: isDemoSession,
+        labType: isDemoSession ? 'demo' : 'regular',
         radiusMeters,
         timestamp: FieldValue.serverTimestamp(),
       };
@@ -404,6 +421,8 @@ async function handleP9AttendanceCheckIn(req, res, { rawBody, corsOrigin, sendJs
           gracePeriodMinutes: punctuality.gracePeriodMinutes,
           amount: punctuality.fineAmountSnapshot,
           status: 'unpaid',
+          isDemo: isDemoSession,
+          labType: isDemoSession ? 'demo' : 'regular',
           activeOrderId: null,
           paidAt: null,
           paidOrderId: null,

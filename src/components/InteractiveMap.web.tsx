@@ -4,8 +4,8 @@ import type { InteractiveMapProps, MapLayerMode } from '@/components/Interactive
 import { academicTheme } from '@/styles/theme';
 import { isValidCoordinate } from '@/utils/locationValidation';
 
-// Default center fallback (Semarang / Kampus UNDIP Tembalang) saat koordinat lab belum diisi
-const FALLBACK_CENTER: [number, number] = [-7.0519, 110.4381];
+// Default center fallback (Gedung Departemen Informatika, FSM UNDIP Tembalang — OSM way/313703685)
+const FALLBACK_CENTER: [number, number] = [-7.048125, 110.440837];
 
 const LEAFLET_CSS_ID = 'praktiku-leaflet-css';
 
@@ -92,6 +92,7 @@ export function InteractiveMap({
   onRefreshLocation,
   refreshingLocation = false,
   height = 300,
+  isDemo = false,
 }: InteractiveMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const leafletRef = useRef<typeof import('leaflet') | null>(null);
@@ -287,17 +288,12 @@ export function InteractiveMap({
       }
     }
 
-    if (hasLab && hasUser) {
-      const bounds = L.latLngBounds([
-        [labLatitude as number, labLongitude as number],
-        [userLatitude as number, userLongitude as number],
-      ]);
-      if (labCircle) {
-        bounds.extend(labCircle.getBounds());
-      }
-      map.fitBounds(bounds.pad(0.22), { maxZoom: 18, animate: false });
-    } else if (hasLab && labCircle) {
+    // Fokus default selalu pada gedung laboratorium + lingkaran radius (tidak otomatis zoom out ke seluruh Pulau Jawa).
+    // Fit bounds kedua marker (lab + pengguna) hanya dilakukan saat pengguna menekan tombol "Lihat Semua".
+    if (hasLab && labCircle) {
       map.fitBounds(labCircle.getBounds().pad(0.35), { maxZoom: 18, animate: false });
+    } else if (hasLab) {
+      map.setView([labLatitude as number, labLongitude as number], 17, { animate: false });
     } else if (hasUser) {
       map.setView([userLatitude as number, userLongitude as number], 17, { animate: false });
     }
@@ -402,6 +398,22 @@ export function InteractiveMap({
           ) : null}
         </View>
       </View>
+
+      {isDemo ? (
+        <View
+          style={{
+            backgroundColor: '#FEF3C7',
+            borderBottomWidth: 1,
+            borderBottomColor: '#F59E0B',
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+          }}
+        >
+          <Text style={{ color: '#92400E', fontSize: 12, fontWeight: '700' }}>
+            MODE DEMO — Presensi Simulasi, Bebas Lokasi (koordinat &amp; radius tidak menjadi syarat presensi).
+          </Text>
+        </View>
+      ) : null}
 
       <View style={[styles.mapFrame, { height }]}>
         <div

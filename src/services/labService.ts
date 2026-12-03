@@ -45,6 +45,8 @@ function mapLab(id: string, d: any): Laboratory {
     gracePeriodMinutes: typeof d.gracePeriodMinutes === 'number' ? d.gracePeriodMinutes : 10,
     lateFineAmount: typeof d.lateFineAmount === 'number' ? d.lateFineAmount : 5000,
     isActive: d.isActive !== false,
+    labType: d.labType === 'demo' || d.isDemo === true ? 'demo' : 'regular',
+    isDemo: Boolean(d.isDemo === true || d.labType === 'demo'),
     aslabUid: d.aslabUid || '',
     createdAt: d.createdAt?.toDate ? d.createdAt.toDate().toISOString() : d.createdAt || '',
     updatedAt: d.updatedAt?.toDate ? d.updatedAt.toDate().toISOString() : d.updatedAt || '',

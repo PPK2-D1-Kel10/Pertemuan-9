@@ -5,8 +5,9 @@ import type { InteractiveMapProps, MapLayerMode } from '@/components/Interactive
 import { academicTheme } from '@/styles/theme';
 import { isValidCoordinate } from '@/utils/locationValidation';
 
-const FALLBACK_LAT = -7.0519;
-const FALLBACK_LON = 110.4381;
+// Default center fallback (Gedung Departemen Informatika, FSM UNDIP Tembalang — OSM way/313703685)
+const FALLBACK_LAT = -7.048125;
+const FALLBACK_LON = 110.440837;
 
 function buildLeafletHtml(selectable: boolean, initialLayer: MapLayerMode) {
   return `<!DOCTYPE html>
@@ -115,12 +116,11 @@ function buildLeafletHtml(selectable: boolean, initialLayer: MapLayerMode) {
       }
     }
 
-    if (hasLab && hasUser) {
-      var b = L.latLngBounds([[state.labLat, state.labLon], [state.userLat, state.userLon]]);
-      if (labCircle) b.extend(labCircle.getBounds());
-      map.fitBounds(b.pad(0.22), { maxZoom: 18 });
-    } else if (hasLab && labCircle) {
+    // Fokus default selalu pada gedung laboratorium + lingkaran radius (tidak otomatis zoom out ke seluruh Pulau Jawa).
+    if (hasLab && labCircle) {
       map.fitBounds(labCircle.getBounds().pad(0.35), { maxZoom: 18 });
+    } else if (hasLab) {
+      map.setView([state.labLat, state.labLon], 17);
     } else if (hasUser) {
       map.setView([state.userLat, state.userLon], 17);
     }
@@ -137,7 +137,14 @@ function buildLeafletHtml(selectable: boolean, initialLayer: MapLayerMode) {
     }
   };
   window.__fitAll = function() {
-    window.__updateMapState(state);
+    var hasLab = typeof state.labLat === 'number' && typeof state.labLon === 'number';
+    var hasUser = typeof state.userLat === 'number' && typeof state.userLon === 'number';
+    if (hasLab && hasUser) {
+      var b = L.latLngBounds([[state.labLat, state.labLon], [state.userLat, state.userLon]]);
+      map.fitBounds(b.pad(0.22), { maxZoom: 18 });
+    } else {
+      window.__updateMapState(state);
+    }
   };
   post({ type: 'ready' });
 })();
@@ -162,6 +169,7 @@ export function InteractiveMap({
   onRefreshLocation,
   refreshingLocation = false,
   height = 300,
+  isDemo = false,
 }: InteractiveMapProps) {
   const webViewRef = useRef<WebView | null>(null);
   const [mapLayer, setMapLayer] = useState<MapLayerMode>(defaultLayer);

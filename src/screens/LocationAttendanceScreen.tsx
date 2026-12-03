@@ -149,7 +149,10 @@ export default function LocationAttendanceScreen() {
   const maxAccuracyMeters = session.maxAccuracyMeters ?? DEFAULT_MAX_ACCURACY_METERS;
   const graceMinutes = session.gracePeriodMinutes ?? 10;
   const fineAmount = session.lateFineAmount ?? 5000;
-  const isUncalibratedDemoLab = isLikelyUncalibratedDemoCoord(session.labLatitude, session.labLongitude);
+  const isDemoSession = Boolean(
+    session.isDemo === true || session.labType === 'demo' || session.policySnapshot?.isDemo === true
+  );
+  const isUncalibratedDemoLab = !isDemoSession && isLikelyUncalibratedDemoCoord(session.labLatitude, session.labLongitude);
 
   const locValidation = reading
     ? validateLocationForAttendance({
@@ -171,13 +174,12 @@ export default function LocationAttendanceScreen() {
     !backendUnavailable &&
     !myRecord &&
     !myLeaveApproved &&
-    Boolean(reading) &&
-    Boolean(locValidation?.valid) &&
+    (isDemoSession || (Boolean(reading) && Boolean(locValidation?.valid))) &&
     !checkingLocation &&
     !submitting;
 
   const handleConfirmAttendance = async () => {
-    if (!reading || !canConfirm) return;
+    if (!canConfirm || (!isDemoSession && !reading)) return;
     setSubmitting(true);
     setSubmitError('');
     setSubmitSuccess('');
@@ -185,19 +187,21 @@ export default function LocationAttendanceScreen() {
     try {
       const saved = await recordAttendanceWithLocation({
         sessionId: session.id,
-        latitude: reading.latitude,
-        longitude: reading.longitude,
-        accuracyMeters: reading.accuracyMeters,
-        timestampMs: reading.timestampMs,
+        latitude: reading?.latitude ?? null,
+        longitude: reading?.longitude ?? null,
+        accuracyMeters: reading?.accuracyMeters ?? null,
+        timestampMs: reading?.timestampMs ?? null,
       });
       if (saved.punctualityStatus === 'late' && saved.bill) {
         setCreatedBillId(saved.bill.id);
         setSubmitSuccess(
-          `Kehadiran tercatat TERLAMBAT (+${saved.lateDurationSeconds} dtk) pada ${saved.attendanceTime}. Tagihan denda ${formatRupiah(saved.bill.amount)} telah dibuat otomatis.`
+          `${isDemoSession ? '[MODE DEMO] ' : ''}Kehadiran tercatat TERLAMBAT (+${saved.lateDurationSeconds} dtk) pada ${saved.attendanceTime}. Tagihan denda ${formatRupiah(saved.bill.amount)} telah dibuat otomatis.`
         );
       } else {
         setSubmitSuccess(
-          `Kehadiran tercatat TEPAT WAKTU pada ${saved.attendanceTime} (jarak ${saved.distanceMeters} m, tanpa denda).`
+          isDemoSession
+            ? `[MODE DEMO] Kehadiran simulasi tercatat TEPAT WAKTU pada ${saved.attendanceTime} (bebas lokasi, tanpa denda).`
+            : `Kehadiran tercatat TEPAT WAKTU pada ${saved.attendanceTime} (jarak ${saved.distanceMeters} m, tanpa denda).`
         );
       }
     } catch (err: any) {
@@ -260,6 +264,13 @@ export default function LocationAttendanceScreen() {
           Grace Period: {graceMinutes} menit • Denda Terlambat: {formatRupiah(fineAmount)}
         </Text>
       </Card>
+
+      {isDemoSession ? (
+        <AlertBanner
+          type="warning"
+          message="MODE DEMO — Presensi Simulasi, Bebas Lokasi. Radius geografis tidak diwajibkan khusus sesi ini; validasi akun, membership demo, status sesi, waktu server, dan pencegahan presensi ganda tetap aktif."
+        />
+      ) : null}
 
       {isUncalibratedDemoLab ? (
         <AlertBanner
@@ -358,10 +369,11 @@ export default function LocationAttendanceScreen() {
           onRefreshLocation={myRecord ? undefined : handleCheckLocation}
           refreshingLocation={checkingLocation}
           height={310}
+          isDemo={isDemoSession}
         />
 
         {locationError ? <AlertBanner type="error" message={locationError} /> : null}
-        {locValidation && !locValidation.valid ? (
+        {!isDemoSession && locValidation && !locValidation.valid ? (
           <AlertBanner
             type={locValidation.code === 'outside_radius' ? 'error' : 'warning'}
             message={locValidation.message}
@@ -384,7 +396,7 @@ export default function LocationAttendanceScreen() {
             disabled={checkingLocation || submitting || Boolean(myRecord)}
           />
           <Button
-            label="Konfirmasi Kehadiran"
+            label={isDemoSession ? 'Catat Presensi Demo (Bebas Lokasi)' : 'Konfirmasi Kehadiran'}
             onPress={handleConfirmAttendance}
             loading={submitting}
             disabled={!canConfirm}

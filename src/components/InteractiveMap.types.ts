@@ -16,4 +16,5 @@ export type InteractiveMapProps = {
   onRefreshLocation?: () => void;
   refreshingLocation?: boolean;
   height?: number;
+  isDemo?: boolean;
 };

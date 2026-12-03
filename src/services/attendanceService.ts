@@ -27,6 +27,8 @@ function mapAttendanceDoc(id: string, d: any): AttendanceRecord {
       typeof d.locationAccuracyMeters === 'number' ? d.locationAccuracyMeters : undefined,
     locationValidated: typeof d.locationValidated === 'boolean' ? d.locationValidated : undefined,
     radiusMeters: typeof d.radiusMeters === 'number' ? d.radiusMeters : undefined,
+    isDemo: Boolean(d.isDemo === true || d.labType === 'demo'),
+    labType: d.labType === 'demo' || d.isDemo === true ? 'demo' : 'regular',
     timestamp: d.timestamp?.toDate ? d.timestamp.toDate().toISOString() : d.timestamp || '',
   };
 }
@@ -41,10 +43,10 @@ export type CheckInResponse = AttendanceRecord & {
  */
 export async function recordAttendanceWithLocation(params: {
   sessionId: string;
-  latitude: number;
-  longitude: number;
-  accuracyMeters: number;
-  timestampMs: number;
+  latitude?: number | null;
+  longitude?: number | null;
+  accuracyMeters?: number | null;
+  timestampMs?: number | null;
 }): Promise<CheckInResponse> {
   const baseUrl = getBackendBaseUrl();
   if (!baseUrl) {

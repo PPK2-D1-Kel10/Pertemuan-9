@@ -39,8 +39,8 @@ Backend Node.js (`scripts/p9-backend-server.cjs`) membutuhkan:
 
 | Opsi Hosting | Biaya | Perlu Kartu? | Batasan Free Tier (Diverifikasi 2026) | Rekomendasi |
 | :--- | :--- | :--- | :--- | :--- |
-| **Render — Manual Web Service (Free)** | Rp0 | **Tidak** (buat manual via *New → Web Service*, **bukan** *Blueprint*) | 512 MB RAM, 5 GB bandwidth/bulan, spin-down 15 mnt idle (cold start 30–60 dtk), HTTPS otomatis, mendukung outbound Firebase/FCM/Gemini/Midtrans | **Prioritas 1 (Utama)** |
-| **alwaysdata Free** | Rp0 | **Tidak** | Paket personal gratis (100 MB storage, native Node.js, Let's Encrypt HTTPS otomatis, outbound API Firebase/FCM/Gemini/Midtrans diizinkan, tanpa batas waktu untuk non-komersial) | **Prioritas 2 (Jika Render meminta kartu)** |
+| **alwaysdata Free (DIGUNAKAN — LIVE)** | Rp0 | **Tidak** | Paket personal gratis (100 MB storage, native Node.js, Let's Encrypt HTTPS otomatis, outbound API Firebase/FCM/Gemini/Midtrans diizinkan, tanpa batas waktu). Deployed di `https://berelax.alwaysdata.net` dengan dependensi minimal (`firebase-admin` saja, total `31 MB`, secret di `/home/berelax/.praktiku-secrets` dengan `chmod 600` di luar `www/`). | **AKTIF (LIVE)** |
+| **Render — Manual Web Service (Free)** | Rp0 | **Ya ($1 verifikasi kartu)** | Saat dicoba, Render Free meminta verifikasi kartu Stripe $1 — langsung dibatalkan sesuai kebijakan Rp0 tanpa kartu. | **Dibatalkan** |
 | **Firebase Cloud Functions / Cloud Run** | Blaze | **Ya (Wajib Billing)** | Memerlukan pengaktifan Blaze Plan | **TIDAK DIGUNAKAN** (melanggar syarat Rp0 tanpa billing) |
 | **Tunnel Laptop Sementara** | Rp0 | Tidak | Mati saat laptop ditutup/pindah Wi-Fi | **Tidak disarankan** untuk akses multi-device permanen |
 

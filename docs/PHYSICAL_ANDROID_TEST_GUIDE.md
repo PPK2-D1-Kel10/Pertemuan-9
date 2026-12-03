@@ -4,7 +4,10 @@ Dokumen singkat ini digunakan untuk menguji APK final Android (`com.ppk2d1kel10.
 
 ## Prasyarat Layanan Live
 - **Shared Web (Laptop/Browser Aslab & Asprak):** https://praktiku-p9-kel10.web.app
-- **Backend HTTPS:** https://berelax.alwaysdata.net
+- **Backend HTTPS:** https://berelax.alwaysdata.net (`/health`)
+- **APK Preview Build V4 (FINISHED):** https://expo.dev/artifacts/eas/z5C54QvHdPNtSP4Tg8qelyRFtjX1hMDiZaF-Wb6XV68.apk *(Build V5 terbaru tersedia di halaman EAS Builds / GitHub Releases setelah build V5 selesai)*
+- **Lab Reguler FSM Undip:** `-7.048125, 110.440837` (radius `100 m`)
+- **Lab Simulasi Bebas Lokasi:** `Lab Demo — Anywhere` (`lab_demo_anywhere`, gunakan tombol 1-klik **"Buat & Buka Sesi Demo Sekarang (WIB)"** pada akun Asprak)
 - **Akun Demo Cloud (`zerovaapp` — password dibagikan terpisah di luar Git):**
   - Aslab: `aslab.demo@praktiku.undip.ac.id`
   - Asprak: `asisten.demo@praktiku.undip.ac.id`

@@ -4,7 +4,7 @@ Dokumen ini menjadi pegangan teknis untuk presentasi dan tanya jawab coding **Pe
 
 Seluruh nama file, fungsi, koleksi Firestore, nomor baris, dan hasil uji pada dokumen ini diambil langsung dari source code aktual repository resmi `PPK2-D1-Kel10/Pertemuan-9`.
 
-> **Deployment Produksi (Rp0):** Shared Web live di `https://praktiku-p9-kel10.web.app` (Firebase Hosting Spark site `praktiku-p9-kel10`), Backend HTTPS live di `https://berelax.alwaysdata.net` (alwaysdata Free, dependensi minimal `firebase-admin`, secret di luar `www/`), Firebase Cloud `zerovaapp` (`/pertemuan9Data/app`), dan Android APK Preview (`com.ppk2d1kel10.praktikupertemuan9`, `google-services.json`, `versionCode: 2`).
+> **Deployment Produksi (Rp0):** Shared Web live di `https://praktiku-p9-kel10.web.app` (Firebase Hosting Spark site `praktiku-p9-kel10`), Backend HTTPS live di `https://berelax.alwaysdata.net` (alwaysdata Free, dependensi minimal `firebase-admin`, secret di luar `www/`), Firebase Cloud `zerovaapp` (`/pertemuan9Data/app`), laboratorium reguler di Gedung Departemen Informatika FSM Undip (`-7.048125, 110.440837`, OSM `way/313703685`), mode simulasi server-side `Lab Demo — Anywhere` (`lab_demo_anywhere`, immutable `isDemo: true`, tombol 1-klik WIB), dan Android APK Preview (`com.ppk2d1kel10.praktikupertemuan9`, `google-services.json`, `versionCode >= 5`).
 
 ---
 

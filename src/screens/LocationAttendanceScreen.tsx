@@ -286,8 +286,11 @@ export default function LocationAttendanceScreen() {
         <LocationRadiusView
           labName={session.labName || 'Laboratorium'}
           radiusMeters={radiusMeters}
+          labLatitude={session.labLatitude}
+          labLongitude={session.labLongitude}
+          userLatitude={reading?.latitude}
+          userLongitude={reading?.longitude}
           distanceMeters={locValidation?.distanceMeters}
-          accuracyMeters={reading?.accuracyMeters}
           isWithinRadius={locValidation?.valid}
         />
 

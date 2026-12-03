@@ -81,7 +81,35 @@ npm run web
 | **novelyac** | Room Booking anti-bentrok (`BookingFields.tsx`, `bookingService.ts`, `booking.ts`, `test-booking.cjs`), validasi jadwal WIB, pengelolaan tanggal riwayat Dashboard Aslab, serta QR & enrollment pada Pertemuan-8. |
 | **Izayunus13 (Zandhika13)** | Peta satelit radius Esri World Imagery (`LocationRadiusView.tsx`, proyeksi Web Mercator `project`), integrasi layer Satelit, pengumpul GPS terbaik maks 20 detik (early stop ≤ 20 m), deteksi Android mock location (fake GPS), dan penolakan fix tanpa akurasi valid. |
 
-## 6. Satu URL Web & Satu Backend Bersama (Setelah Deploy Disetujui)
-- **Shared Web URL (dedicated site)**: `https://praktiku-p9-kel10.web.app` (via `firebase.hosting.p9.json`, tidak menyentuh `zerovaapp.web.app`).
-- **Shared Backend HTTPS**: Render Manual Web Service Free (atau Hugging Face Spaces Docker Free via `Dockerfile`) — lihat [SHARED_WEB_AND_DEPLOY.md](./SHARED_WEB_AND_DEPLOY.md).
-- **Akun Demo Cloud `zerovaapp`**: `aslab.demo@praktiku.undip.ac.id`, `asisten.demo@praktiku.undip.ac.id`, `praktikan.demo@praktiku.undip.ac.id` (password disimpan terpisah di luar Git).
+## 6. Satu URL Web & Satu Backend Bersama
+- **Shared Web URL (LIVE — Firebase Hosting Spark Rp0)**: **`https://praktiku-p9-kel10.web.app`** (dedicated site `praktiku-p9-kel10`, Service Worker `/firebase-messaging-sw.js` aktif HTTP 200; tidak menyentuh `zerovaapp.web.app`).
+- **Firestore Cloud (`zerovaapp`, `/pertemuan9Data/app`)**: Rules terbaru (`deviceTokens`, `notificationOutbox`, `roomBookings`, 3-role RBAC) sudah **LIVE**.
+- **Shared Backend HTTPS**: **Belum live** — menunggu deployment manual ke Render *Manual Web Service (Free)* atau Hugging Face Spaces *Docker Free* (`Dockerfile`) dan pengisian `EXPO_PUBLIC_BACKEND_URL` + `EXPO_PUBLIC_FIREBASE_VAPID_KEY` (lihat [SHARED_WEB_AND_DEPLOY.md](./SHARED_WEB_AND_DEPLOY.md)).
+- **Akun Demo Cloud `zerovaapp`**: `aslab.demo@praktiku.undip.ac.id`, `asisten.demo@praktiku.undip.ac.id`, `praktikan.demo@praktiku.undip.ac.id` (password dibagikan terpisah di luar Git).
+
+---
+
+## 7. Template Pesan WhatsApp untuk Anggota Kelompok
+
+```text
+Halo teman-teman Kelompok 10, update PraktiKu Pertemuan-9:
+
+1. Repo resmi terbaru (sudah terintegrasi semua fitur + satelit + GPS):
+   https://github.com/PPK2-D1-Kel10/Pertemuan-9 (branch main)
+
+2. Link Web Bersama (LIVE — Firebase Cloud zerovaapp):
+   https://praktiku-p9-kel10.web.app
+
+3. Akun Demo Cloud (password dibagikan terpisah):
+   - Aslab     : aslab.demo@praktiku.undip.ac.id
+   - Asprak    : asisten.demo@praktiku.undip.ac.id
+   - Praktikan : praktikan.demo@praktiku.undip.ac.id
+
+4. Catatan status jujur:
+   - Login Cloud, dashboard, jadwal, kalibrasi peta Standar/Satelit, room booking, dan sinkronisasi Firestore real-time sudah aktif di web bersama.
+   - Fitur yang butuh backend HTTPS (presensi check-in server, bulk/single insert API, Midtrans Sandbox, Gemini AI, push FCM) akan aktif segera setelah backend HTTPS gratis + IAM FCM + VAPID Key selesai dihubungkan.
+
+5. Untuk pengembangan lokal:
+   git checkout main && git pull origin main && npm ci && npm run demo:laptop
+```
+

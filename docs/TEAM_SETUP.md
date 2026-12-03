@@ -81,7 +81,38 @@ npm run web
 | **novelyac** | Room Booking anti-bentrok (`BookingFields.tsx`, `bookingService.ts`, `booking.ts`, `test-booking.cjs`), validasi jadwal WIB, pengelolaan tanggal riwayat Dashboard Aslab, serta QR & enrollment pada Pertemuan-8. |
 | **Izayunus13 (Zandhika13)** | Peta satelit radius Esri World Imagery (`LocationRadiusView.tsx`, proyeksi Web Mercator `project`), integrasi layer Satelit, pengumpul GPS terbaik maks 20 detik (early stop ≤ 20 m), deteksi Android mock location (fake GPS), dan penolakan fix tanpa akurasi valid. |
 
-## 6. Satu URL Web & Satu Backend Bersama (Setelah Deploy Disetujui)
-- **Shared Web URL (dedicated site)**: `https://praktiku-p9-kel10.web.app` (via `firebase.hosting.p9.json`, tidak menyentuh `zerovaapp.web.app`).
-- **Shared Backend HTTPS**: Render Manual Web Service Free (atau Hugging Face Spaces Docker Free via `Dockerfile`) — lihat [SHARED_WEB_AND_DEPLOY.md](./SHARED_WEB_AND_DEPLOY.md).
-- **Akun Demo Cloud `zerovaapp`**: `aslab.demo@praktiku.undip.ac.id`, `asisten.demo@praktiku.undip.ac.id`, `praktikan.demo@praktiku.undip.ac.id` (password disimpan terpisah di luar Git).
+## 6. Satu URL Web & Satu Backend Bersama
+- **Shared Web URL (LIVE — Firebase Hosting Spark Rp0)**: **`https://praktiku-p9-kel10.web.app`** (dedicated site `praktiku-p9-kel10`, terhubung ke `EXPO_PUBLIC_BACKEND_URL=https://berelax.alwaysdata.net` dan `EXPO_PUBLIC_FIREBASE_VAPID_KEY`, Service Worker `/firebase-messaging-sw.js` aktif HTTP 200; tidak menyentuh `zerovaapp.web.app`).
+- **Shared Backend HTTPS (LIVE — alwaysdata Free Rp0, tanpa kartu kredit)**: **`https://berelax.alwaysdata.net`** (`GET /health` HTTP 200: `firebaseReady: true`, `fcmAdminReady: true`, `geminiConnected: true`, `midtransConnected: true`, `midtransMockMode: false`, CORS aktif untuk `https://praktiku-p9-kel10.web.app`, footprint minimal `31 MB` di luar `www/`).
+- **Firestore Cloud & FCM IAM (`zerovaapp`, `/pertemuan9Data/app`)**: Rules terbaru (`deviceTokens`, `notificationOutbox`, `roomBookings`, 3-role RBAC) sudah **LIVE**, dan role IAM `Firebase Cloud Messaging API Admin` sudah **AKTIF & TERVERIFIKASI** (live dry-run & dispatch PASS).
+- **Midtrans Sandbox Webhook (LIVE & PASS)**: Endpoint `https://berelax.alwaysdata.net/api/payments/midtrans/webhook` sudah disimpan di Midtrans Sandbox Dashboard (`Undip`) dan terverifikasi live (spoof `401`, webhook valid `200`, replay idempoten `200`, Firestore `paid`/`success`, keterlambatan tetap utuh).
+- **Laboratorium Reguler FSM Undip & Lab Demo — Anywhere**: Lab reguler (`lab_ppk_cloud_a`, `lab_ppk_cloud_b`) berada di Gedung Departemen Informatika FSM Undip (`-7.048125, 110.440837`, OSM `way/313703685`, radius `100 m`). Tersedia `Lab Demo — Anywhere` (`lab_demo_anywhere`, server-side immutable `isDemo: true`) + tombol 1-klik **"Buat & Buka Sesi Demo Sekarang (WIB)"** untuk Asprak agar seluruh anggota dapat demo dari mana pun tanpa mengganggu statistik resmi.
+- **Akun Demo Cloud `zerovaapp`**: `aslab.demo@praktiku.undip.ac.id`, `asisten.demo@praktiku.undip.ac.id`, `praktikan.demo@praktiku.undip.ac.id` (password dibagikan terpisah di luar Git).
+
+---
+
+## 7. Template Pesan WhatsApp untuk Anggota Kelompok
+
+```text
+Halo teman-teman Kelompok 10, update PraktiKu Pertemuan-9:
+
+1. Repo resmi terbaru (sudah terintegrasi semua fitur + satelit + GPS):
+   https://github.com/PPK2-D1-Kel10/Pertemuan-9 (branch main)
+
+2. Link Web Bersama & Backend HTTPS (LIVE — Rp0):
+   - Web     : https://praktiku-p9-kel10.web.app
+   - Backend : https://berelax.alwaysdata.net/health
+
+3. Akun Demo Cloud (password dibagikan terpisah):
+   - Aslab     : aslab.demo@praktiku.undip.ac.id
+   - Asprak    : asisten.demo@praktiku.undip.ac.id
+   - Praktikan : praktikan.demo@praktiku.undip.ac.id
+
+4. Fitur yang sudah LIVE & terverifikasi:
+   - Login 3 peran Cloud, dashboard, jadwal, room booking, peta Standar & Satelit, presensi lokasi + denda otomatis, bulk/single insert Asprak, Gemini AI klasifikasi izin, Midtrans Sandbox Snap, dan kanal FCM Cloud + VAPID.
+   - Catatan: EAS Build APK final sudah siap di eas.json (menunggu konfirmasi build), dan Payment Notification URL Midtrans Sandbox perlu disimpan di dashboard Midtrans Sandbox (https://berelax.alwaysdata.net/api/payments/midtrans/webhook).
+
+5. Untuk pengembangan lokal:
+   git checkout main && git pull origin main && npm ci && npm run demo:laptop
+```
+

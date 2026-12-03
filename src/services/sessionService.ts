@@ -70,6 +70,11 @@ function mapSessionDoc(id: string, d: any): PracticumSession {
         : typeof d.lateFineAmount === 'number'
           ? d.lateFineAmount
           : DEMO_DEFAULT_LATE_FINE_AMOUNT,
+    isDemo: Boolean(snap?.isDemo === true || d.isDemo === true || snap?.labType === 'demo' || d.labType === 'demo'),
+    labType:
+      snap?.labType === 'demo' || d.labType === 'demo' || snap?.isDemo === true || d.isDemo === true
+        ? 'demo'
+        : 'regular',
     policySnapshot: snap,
     createdAt: d.createdAt?.toDate ? d.createdAt.toDate().toISOString() : d.createdAt || '',
     updatedAt: d.updatedAt?.toDate ? d.updatedAt.toDate().toISOString() : d.updatedAt || '',
@@ -138,6 +143,7 @@ export async function createSession(data: {
     throw new Error(labCheck.message);
   }
 
+  const isDemoLab = Boolean(labDoc?.isDemo === true || labDoc?.labType === 'demo');
   const scheduledStartAt = buildJakartaScheduledStartIso(data.date, data.startTime);
   const sessionRef = doc(getP9Collection('sessions'));
   await saveBookedSession(
@@ -163,6 +169,8 @@ export async function createSession(data: {
       maxAccuracyMeters: labCheck.maxAccuracyMeters,
       gracePeriodMinutes: resolvedGrace,
       lateFineAmount: resolvedFine,
+      isDemo: isDemoLab,
+      labType: isDemoLab ? 'demo' : 'regular',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     },
@@ -321,6 +329,11 @@ export async function openSession(sessionId: string): Promise<void> {
     throw new Error(`Sesi tidak dapat dibuka sebelum lokasi laboratorium valid: ${labCheck.message}`);
   }
 
+  // Tipe DEMO sesi bersifat immutable setelah sesi dibuat: perubahan tipe lab tidak mengubah sesi reguler existing
+  const isDemoLab =
+    typeof data.isDemo === 'boolean'
+      ? data.isDemo
+      : Boolean(data.labType === 'demo' || labData?.isDemo === true || labData?.labType === 'demo');
   const policySnapshot: SessionPolicySnapshot = {
     labId: data.labId || '',
     labName: labCheck.labName,
@@ -331,6 +344,8 @@ export async function openSession(sessionId: string): Promise<void> {
     maxAccuracyMeters: labCheck.maxAccuracyMeters,
     gracePeriodMinutes,
     lateFineAmount,
+    isDemo: isDemoLab,
+    labType: isDemoLab ? 'demo' : 'regular',
     capturedAt: new Date().toISOString(),
   };
 
@@ -344,6 +359,8 @@ export async function openSession(sessionId: string): Promise<void> {
     maxAccuracyMeters: policySnapshot.maxAccuracyMeters,
     gracePeriodMinutes: policySnapshot.gracePeriodMinutes,
     lateFineAmount: policySnapshot.lateFineAmount,
+    isDemo: isDemoLab,
+    labType: isDemoLab ? 'demo' : 'regular',
     policySnapshot,
     scheduledStartAt:
       data.scheduledStartAt || buildJakartaScheduledStartIso(data.date, data.startTime),

@@ -7,6 +7,20 @@ export const MIN_ACCURACY_LIMIT_METERS = 5;
 export const MAX_ACCURACY_LIMIT_METERS = 500;
 export const MAX_LOCATION_AGE_MS = 120000; // 2 menit
 
+/**
+ * Titik pusat resmi Gedung Departemen Informatika, Fakultas Sains dan Matematika (FSM),
+ * Universitas Diponegoro, Kampus Tembalang, Semarang.
+ * Sumber terverifikasi: OpenStreetMap way/313703685 ("Gedung Teknik Informatika").
+ * Catatan: Titik ini merupakan pusat gedung departemen; kalibrasi ruangan spesifik
+ * dapat dilakukan langsung oleh Aslab melalui peta.
+ */
+export const UNDIP_INFORMATIKA_DEFAULT_COORDS = {
+  latitude: -7.048125,
+  longitude: 110.440837,
+  label: 'Gedung Departemen Informatika, FSM Universitas Diponegoro, Tembalang, Semarang',
+  source: 'OpenStreetMap way/313703685 (Gedung Teknik Informatika FSM Undip)',
+} as const;
+
 export type LabConfigurationInput = {
   labName?: string;
   labLatitude?: number | null;

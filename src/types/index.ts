@@ -65,6 +65,8 @@ export type Laboratory = {
   gracePeriodMinutes: number;
   lateFineAmount: number; // Integer Rupiah (IDR)
   isActive: boolean;
+  labType?: 'regular' | 'demo';
+  isDemo?: boolean;
   aslabUid: string;
   createdAt: string;
   updatedAt: string;
@@ -153,6 +155,8 @@ export type SessionPolicySnapshot = {
   maxAccuracyMeters: number;
   gracePeriodMinutes: number;
   lateFineAmount: number; // Integer Rupiah
+  isDemo?: boolean;
+  labType?: 'regular' | 'demo';
   capturedAt: string;
 };
 
@@ -178,6 +182,8 @@ export type PracticumSession = {
   maxAccuracyMeters?: number;
   gracePeriodMinutes?: number;
   lateFineAmount?: number;
+  isDemo?: boolean;
+  labType?: 'regular' | 'demo';
   policySnapshot?: SessionPolicySnapshot;
   createdAt: string;
   updatedAt: string;
@@ -228,6 +234,8 @@ export type AttendanceRecord = {
   locationAccuracyMeters?: number;
   locationValidated?: boolean;
   radiusMeters?: number;
+  isDemo?: boolean;
+  labType?: 'regular' | 'demo';
   timestamp?: string;
 };
 

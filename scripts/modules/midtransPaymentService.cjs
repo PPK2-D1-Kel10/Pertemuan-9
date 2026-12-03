@@ -748,7 +748,7 @@ async function handleMidtransWebhook(req, res, { rawBody, sendJson }) {
     return;
   }
 
-  const validSig = candidateKeys.some((key) =>
+  let validSig = candidateKeys.some((key) =>
     verifyMidtransSignature({
       orderId,
       statusCode,
@@ -757,15 +757,39 @@ async function handleMidtransWebhook(req, res, { rawBody, sendJson }) {
       serverKey: key,
     })
   );
-  if (!validSig) {
-    sendJson(res, 401, { error: 'Signature webhook Midtrans tidak valid.' });
-    return;
-  }
 
+  let authoritativeStatus = null;
   try {
     const { db } = requireFirebaseAdmin();
+
+    // Fallback aman untuk akun Midtrans Sandbox yang memakai kunci signature internal berbeda dari SB-Mid-server-*:
+    // verifikasi orderId eksis di Firestore, ambil status otoritatif langsung dari Midtrans Get Status API,
+    // lalu bandingkan signature_key dengan timingSafeEqual sebelum memproses transaksi.
+    if (!validSig && orderId && /^[a-f0-9]{128}$/i.test(signatureKey)) {
+      const existingPay = await p9Doc(db, 'payments', orderId).get();
+      if (existingPay.exists) {
+        authoritativeStatus = await callMidtransGetStatus(orderId);
+        const authSig = String(authoritativeStatus?.signature_key || '').trim().toLowerCase();
+        const incomingSig = signatureKey.toLowerCase();
+        if (
+          authSig &&
+          authSig.length === incomingSig.length &&
+          crypto.timingSafeEqual(Buffer.from(incomingSig, 'utf8'), Buffer.from(authSig, 'utf8'))
+        ) {
+          validSig = true;
+        }
+      }
+    }
+
+    if (!validSig) {
+      sendJson(res, 401, { error: 'Signature webhook Midtrans tidak valid.' });
+      return;
+    }
+
     // Konfirmasi status terbaru langsung dari Midtrans Get Status API (anti spoof notification)
-    const authoritativeStatus = await callMidtransGetStatus(orderId);
+    if (!authoritativeStatus) {
+      authoritativeStatus = await callMidtransGetStatus(orderId);
+    }
     const synced = await applyVerifiedPaymentStatus(db, orderId, authoritativeStatus, 'webhook');
     await dispatchPaymentPushAfterApply(db, synced);
     const { _notifyMeta, ...publicSynced } = synced;

@@ -15,12 +15,15 @@
         "buildType": "apk"
       },
       "env": {
+        "EXPO_PUBLIC_USE_FIREBASE_EMULATOR": "false",
+        "EXPO_PUBLIC_BACKEND_URL": "https://berelax.alwaysdata.net",
+        "EXPO_PUBLIC_FIREBASE_VAPID_KEY": "BC3oyokfiU3gzbaIH5op3IP6nRkVNXh2jjrMWP5VgRioKVFcRMa4NQx9rqyKApduVRI_3KhKRzloPaN9HJlnXB8",
         "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyDB3Eelu_0E1-GBaCet1dUi8SWJmhieCbg",
         "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "zerovaapp.firebaseapp.com",
         "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "zerovaapp",
         "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "zerovaapp.firebasestorage.app",
         "EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID": "262603150759",
-        "EXPO_PUBLIC_FIREBASE_APP_ID": "1:262603150759:android:0fc752373d522fceb39282"
+        "EXPO_PUBLIC_FIREBASE_APP_ID": "1:262603150759:android:25370952a1f5b966b39282"
       }
     },
     "production": {

@@ -34,7 +34,7 @@ const {
   handleBusinessNotificationEvent,
 } = require('./modules/fcmNotificationService.cjs');
 
-const HOST = process.env.P9_BACKEND_HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
+const HOST = process.env.P9_BACKEND_HOST || process.env.IP || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 const PORT = Number(process.env.P9_BACKEND_PORT || process.env.PORT || 3003);
 
 const ALLOWED_ORIGINS = new Set(
@@ -104,7 +104,7 @@ function readRequestBody(req, maxBytes = DEFAULT_MAX_BODY_BYTES) {
 
 function createP9Server() {
   return http.createServer(async (req, res) => {
-    const parsedUrl = new URL(req.url || '/', `http://${HOST}:${PORT}`);
+    const parsedUrl = new URL(req.url || '/', 'http://localhost');
     const pathname = parsedUrl.pathname;
 
     // Webhook Midtrans dipanggil dari server Midtrans (tanpa CORS Origin browser & tanpa Firebase token)
@@ -162,6 +162,10 @@ function createP9Server() {
           midtransSignatureKeyConfigured: midtransCfg.hasDedicatedSignatureKey,
           midtransMockMode: midtransCfg.mockActive,
           webhookConfigured: midtransCfg.webhookConfigured,
+          runtimeFeatures: {
+            demoAnywhereImmutable: true,
+            midtransAuthoritativeSignature: true,
+          },
           uptime: process.uptime(),
         },
         corsOrigin

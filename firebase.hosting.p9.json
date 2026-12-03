@@ -6,7 +6,7 @@
       "firebase.json",
       "firebase.hosting.p9.json",
       "**/.*",
-      "**/node_modules/**"
+      "node_modules/**"
     ],
     "headers": [
       {

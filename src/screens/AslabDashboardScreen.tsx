@@ -46,6 +46,7 @@ export default function AslabDashboardScreen() {
   const [fallbackNowMs] = useState<number>(() => Date.now());
   const [selectedCourseId, setSelectedCourseId] = useState<string>('all');
   const [selectedLabId, setSelectedLabId] = useState<string>('all');
+  const [dataScope, setDataScope] = useState<'regular' | 'demo'>('regular');
 
   useEffect(() => {
     if (!user || !isAslab) return;
@@ -83,11 +84,14 @@ export default function AslabDashboardScreen() {
   const scopedLabs = useMemo(
     () =>
       labs.filter((lab) => {
+        const isDemoLab = Boolean(lab.isDemo || lab.labType === 'demo');
+        if (dataScope === 'regular' && isDemoLab) return false;
+        if (dataScope === 'demo' && !isDemoLab) return false;
         if (selectedCourseId !== 'all' && lab.courseId !== selectedCourseId) return false;
         if (selectedLabId !== 'all' && lab.id !== selectedLabId) return false;
         return true;
       }),
-    [labs, selectedCourseId, selectedLabId]
+    [labs, dataScope, selectedCourseId, selectedLabId]
   );
 
   const scopedLabIdSet = useMemo(() => new Set(scopedLabs.map((l) => l.id)), [scopedLabs]);
@@ -154,6 +158,39 @@ export default function AslabDashboardScreen() {
     >
       {/* Filter Periode & Tanggal Acuan Riwayat (Asia/Jakarta) */}
       <Card>
+        <Text style={[ds.cardTitle, { fontSize: 15 }]}>Mode Data Dashboard (Reguler vs Demo Simulasi)</Text>
+        <View style={ds.filters}>
+          <Pressable
+            accessibilityRole="button"
+            style={[ds.filter, dataScope === 'regular' && ds.filterActive]}
+            onPress={() => {
+              setDataScope('regular');
+              setSelectedLabId('all');
+            }}
+          >
+            <Text style={[ds.filterText, dataScope === 'regular' && ds.filterActiveText]}>
+              Reguler (Resmi)
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            style={[ds.filter, dataScope === 'demo' && ds.filterActive]}
+            onPress={() => {
+              setDataScope('demo');
+              setSelectedLabId('all');
+            }}
+          >
+            <Text style={[ds.filterText, dataScope === 'demo' && ds.filterActiveText]}>
+              Mode Demo (Simulasi)
+            </Text>
+          </Pressable>
+        </View>
+        {dataScope === 'demo' ? (
+          <Text style={[ds.small, { color: '#92400E', fontWeight: '600' }]}>
+            Menampilkan statistik &amp; keuangan khusus Lab Demo (terpisah dari statistik resmi praktikum reguler).
+          </Text>
+        ) : null}
+        <View style={ds.divider} />
         <Text style={[ds.cardTitle, { fontSize: 15 }]}>Filter Periode & Tanggal Riwayat (WIB / Asia/Jakarta)</Text>
         <DateField
           label="Tanggal Acuan Riwayat (WIB — Boleh Tanggal Lampau)"

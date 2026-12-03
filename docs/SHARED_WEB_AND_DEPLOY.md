@@ -37,10 +37,10 @@ Backend Node.js (`scripts/p9-backend-server.cjs`) membutuhkan:
 - HTTPS publik (wajib untuk browser Geolocation, Web FCM, dan Webhook Midtrans)
 - Environment variables rahasia (`FIREBASE_SERVICE_ACCOUNT_JSON`, `GEMINI_API_KEY`, `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, `MIDTRANS_SIGNATURE_SECRET_KEY`, `MIDTRANS_PUBLIC_BASE_URL`, `P9_ALLOWED_ORIGINS`)
 
-| Opsi Hosting | Biaya | Perlu Kartu? | Batasan Free Tier | Rekomendasi |
+| Opsi Hosting | Biaya | Perlu Kartu? | Batasan Free Tier (Diverifikasi 2026) | Rekomendasi |
 | :--- | :--- | :--- | :--- | :--- |
-| **Render — Manual Web Service (Free)** | Rp0 | **Tidak** (selama dibuat manual lewat *New → Web Service*, **bukan** lewat *Blueprint / render.yaml*) | 512 MB RAM, 750 jam/bulan, spin-down setelah 15 menit idle (cold start ~30–50 detik), HTTPS otomatis | **Utama (Paling Stabil & Resmi)** |
-| **Hugging Face Spaces (Docker Free)** | Rp0 | **Tidak** | CPU Basic 2 vCPU / 16 GB RAM, HTTPS otomatis, sleep setelah 48 jam idle; pakai `Dockerfile` di root repo (port `7860`) | **Alternatif Rp0 Terbaik jika Render tetap meminta kartu** |
+| **alwaysdata Free (DIGUNAKAN — LIVE)** | Rp0 | **Tidak** | Paket personal gratis (100 MB storage, native Node.js, Let's Encrypt HTTPS otomatis, outbound API Firebase/FCM/Gemini/Midtrans diizinkan, tanpa batas waktu). Deployed di `https://berelax.alwaysdata.net` dengan dependensi minimal (`firebase-admin` saja, total `31 MB`, secret di `/home/berelax/.praktiku-secrets` dengan `chmod 600` di luar `www/`). | **AKTIF (LIVE)** |
+| **Render — Manual Web Service (Free)** | Rp0 | **Ya ($1 verifikasi kartu)** | Saat dicoba, Render Free meminta verifikasi kartu Stripe $1 — langsung dibatalkan sesuai kebijakan Rp0 tanpa kartu. | **Dibatalkan** |
 | **Firebase Cloud Functions / Cloud Run** | Blaze | **Ya (Wajib Billing)** | Memerlukan pengaktifan Blaze Plan | **TIDAK DIGUNAKAN** (melanggar syarat Rp0 tanpa billing) |
 | **Tunnel Laptop Sementara** | Rp0 | Tidak | Mati saat laptop ditutup/pindah Wi-Fi | **Tidak disarankan** untuk akses multi-device permanen |
 

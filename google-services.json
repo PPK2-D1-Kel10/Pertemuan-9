@@ -1,0 +1,76 @@
+{
+  "project_info": {
+    "project_number": "262603150759",
+    "project_id": "zerovaapp",
+    "storage_bucket": "zerovaapp.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:262603150759:android:0fc752373d522fceb39282",
+        "android_client_info": {
+          "package_name": "com.berelax.pojectpostuts"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "262603150759-fnljpkutum0pblhhb7qgjngm20fr8tdj.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.berelax.pojectpostuts",
+            "certificate_hash": "6c0a0330517a6a989a59b5efc1f555a2d3586340"
+          }
+        },
+        {
+          "client_id": "262603150759-0upfr308obp6avn7drai6338jrrb15h4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDB3Eelu_0E1-GBaCet1dUi8SWJmhieCbg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "262603150759-0upfr308obp6avn7drai6338jrrb15h4.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:262603150759:android:25370952a1f5b966b39282",
+        "android_client_info": {
+          "package_name": "com.ppk2d1kel10.praktikupertemuan9"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "262603150759-0upfr308obp6avn7drai6338jrrb15h4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDB3Eelu_0E1-GBaCet1dUi8SWJmhieCbg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "262603150759-0upfr308obp6avn7drai6338jrrb15h4.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

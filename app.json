@@ -22,11 +22,14 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.ppk2d1kel10.praktikupertemuan9",
-      "versionCode": 1,
+      "googleServicesFile": "./google-services.json",
+      "versionCode": 2,
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
       ]
     },
     "web": {
@@ -64,7 +67,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "aa24ca57-9416-445e-b176-c52b9bf0273e"
+        "projectId": "6113310c-5a62-4d51-a567-cd776d3169f5"
       }
     },
     "owner": "berelax"

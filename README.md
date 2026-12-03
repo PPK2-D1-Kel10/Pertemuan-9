@@ -2,6 +2,10 @@
 
 Repository resmi Kelompok 10 PPK2-D1: `https://github.com/PPK2-D1-Kel10/Pertemuan-9`.
 
+- **Shared Web (LIVE — Rp0):** https://praktiku-p9-kel10.web.app
+- **Backend HTTPS (LIVE — alwaysdata Free Rp0):** https://berelax.alwaysdata.net (`/health`)
+- **Firebase Cloud:** `zerovaapp` (namespace `/pertemuan9Data/app`, namespace lama 100% utuh)
+
 **PraktiKu** adalah aplikasi manajemen praktikum lintas platform (**Web, Android, iOS**) berbasis **Expo Router + React Native + TypeScript**, **Firebase Cloud (`zerovaapp`)** namespace `/pertemuan9Data/app`, **Backend Node.js (`firebase-admin`)**, **OpenStreetMap + Leaflet**, **Firebase Cloud Messaging (FCM)**, **Gemini AI Free Tier**, dan **Midtrans Snap Sandbox**.
 
 ---

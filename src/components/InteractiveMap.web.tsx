@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { InteractiveMapProps } from '@/components/InteractiveMap.types';
+import type { InteractiveMapProps, MapLayerMode } from '@/components/InteractiveMap.types';
 import { academicTheme } from '@/styles/theme';
 import { isValidCoordinate } from '@/utils/locationValidation';
 
@@ -9,11 +9,26 @@ const FALLBACK_CENTER: [number, number] = [-7.0519, 110.4381];
 
 const LEAFLET_CSS_ID = 'praktiku-leaflet-css';
 
+// Penyedia tile gratis (Rp0, tanpa API key) dengan atribusi wajib sesuai ketentuan masing-masing penyedia:
+// - Standar: OpenStreetMap (ODbL, OSM Tile Usage Policy)
+// - Satelit: Esri World Imagery (mengintegrasikan kontribusi Izayunus13 PR #3; gratis dengan atribusi)
+const TILE_LAYERS: Record<MapLayerMode, { url: string; attribution: string; maxZoom: number }> = {
+  standard: {
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 19,
+  },
+  satellite: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics',
+    maxZoom: 19,
+  },
+};
+
 function ensureLeafletStylesheet() {
   if (typeof document === 'undefined') return;
   if (document.getElementById(LEAFLET_CSS_ID)) return;
 
-  // Fallback core layout rules agar map panes tetap tersusun rapi sebelum CDN CSS selesai dimuat
   const style = document.createElement('style');
   style.id = `${LEAFLET_CSS_ID}-inline`;
   style.textContent = `
@@ -72,6 +87,7 @@ export function InteractiveMap({
   distanceMeters,
   isWithinRadius,
   selectable = false,
+  defaultLayer = 'standard',
   onSelectLocation,
   onRefreshLocation,
   refreshingLocation = false,
@@ -80,6 +96,7 @@ export function InteractiveMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const leafletRef = useRef<typeof import('leaflet') | null>(null);
   const mapRef = useRef<import('leaflet').Map | null>(null);
+  const tileLayerRef = useRef<import('leaflet').TileLayer | null>(null);
   const layerGroupRef = useRef<import('leaflet').LayerGroup | null>(null);
   const onSelectRef = useRef(onSelectLocation);
 
@@ -87,6 +104,7 @@ export function InteractiveMap({
     onSelectRef.current = onSelectLocation;
   }, [onSelectLocation]);
 
+  const [mapLayer, setMapLayer] = useState<MapLayerMode>(defaultLayer);
   const [mapReady, setMapReady] = useState(false);
   const [tileError, setTileError] = useState(false);
 
@@ -125,19 +143,6 @@ export function InteractiveMap({
         attributionControl: true,
       });
 
-      const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors',
-      });
-
-      tiles.on('tileerror', () => {
-        if (!cancelled) setTileError(true);
-      });
-      tiles.on('load', () => {
-        if (!cancelled) setTileError(false);
-      });
-      tiles.addTo(map);
-
       const group = L.layerGroup().addTo(map);
       mapRef.current = map;
       layerGroupRef.current = group;
@@ -167,12 +172,37 @@ export function InteractiveMap({
       if (initTimer) clearTimeout(initTimer);
       ro?.disconnect();
       cleanupClick?.();
+      tileLayerRef.current?.remove();
+      tileLayerRef.current = null;
       mapRef.current?.remove();
       mapRef.current = null;
       layerGroupRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectable]);
+
+  // Ganti basemap antara Peta Standar (OpenStreetMap) dan Satelit (Esri World Imagery)
+  useEffect(() => {
+    const L = leafletRef.current;
+    const map = mapRef.current;
+    if (!mapReady || !L || !map) return;
+
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+      tileLayerRef.current = null;
+    }
+
+    const cfg = TILE_LAYERS[mapLayer];
+    const nextTiles = L.tileLayer(cfg.url, {
+      maxZoom: cfg.maxZoom,
+      attribution: cfg.attribution,
+    });
+
+    nextTiles.on('tileerror', () => setTileError(true));
+    nextTiles.on('load', () => setTileError(false));
+    nextTiles.addTo(map);
+    tileLayerRef.current = nextTiles;
+  }, [mapReady, mapLayer]);
 
   // Sinkronisasi marker, radius circle, accuracy circle, dan garis jarak
   useEffect(() => {
@@ -188,10 +218,10 @@ export function InteractiveMap({
       isWithinRadius === true ? '#16A34A' : isWithinRadius === false ? '#DC2626' : '#2563EB';
     const circleFill =
       isWithinRadius === true
-        ? 'rgba(22, 163, 74, 0.16)'
+        ? 'rgba(22, 163, 74, 0.18)'
         : isWithinRadius === false
-          ? 'rgba(220, 38, 38, 0.14)'
-          : 'rgba(37, 99, 235, 0.14)';
+          ? 'rgba(220, 38, 38, 0.16)'
+          : 'rgba(37, 99, 235, 0.16)';
 
     let labCircle: import('leaflet').Circle | null = null;
 
@@ -202,7 +232,7 @@ export function InteractiveMap({
       labCircle = L.circle([lat, lon], {
         radius: safeRadius,
         color: circleColor,
-        weight: 2,
+        weight: 2.5,
         fillColor: circleFill,
         fillOpacity: 1,
       }).addTo(group);
@@ -223,11 +253,11 @@ export function InteractiveMap({
       if (typeof accuracyMeters === 'number' && Number.isFinite(accuracyMeters) && accuracyMeters > 0) {
         L.circle([uLat, uLon], {
           radius: Math.min(accuracyMeters, 1500),
-          color: '#0284C7',
+          color: '#38BDF8',
           weight: 1.5,
           dashArray: '5, 5',
           fillColor: '#0284C7',
-          fillOpacity: 0.08,
+          fillOpacity: 0.12,
         }).addTo(group);
       }
 
@@ -251,7 +281,7 @@ export function InteractiveMap({
             color: circleColor,
             weight: 2,
             dashArray: '6, 6',
-            opacity: 0.85,
+            opacity: 0.9,
           }
         ).addTo(group);
       }
@@ -319,9 +349,31 @@ export function InteractiveMap({
     <View style={styles.wrapper}>
       <View style={styles.toolbar}>
         <Text style={styles.toolbarTitle}>
-          {selectable ? 'Peta Interaktif — Klik peta untuk pilih titik lab' : 'Peta Lokasi & Radius Presensi (OSM)'}
+          {selectable
+            ? 'Peta Interaktif — Klik peta untuk pilih titik lab'
+            : 'Peta Lokasi & Radius Presensi'}
         </Text>
         <View style={styles.controls}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: mapLayer === 'standard' }}
+            style={[styles.chip, mapLayer === 'standard' && styles.chipLayerActive]}
+            onPress={() => setMapLayer('standard')}
+          >
+            <Text style={[styles.chipText, mapLayer === 'standard' && styles.chipLayerActiveText]}>
+              Peta Standar
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: mapLayer === 'satellite' }}
+            style={[styles.chip, mapLayer === 'satellite' && styles.chipLayerActive]}
+            onPress={() => setMapLayer('satellite')}
+          >
+            <Text style={[styles.chipText, mapLayer === 'satellite' && styles.chipLayerActiveText]}>
+              Satelit
+            </Text>
+          </Pressable>
           {hasLab ? (
             <Pressable style={styles.chip} onPress={handleFocusLab}>
               <Text style={styles.chipText}>Fokus Lab</Text>
@@ -344,7 +396,7 @@ export function InteractiveMap({
               disabled={refreshingLocation}
             >
               <Text style={[styles.chipText, styles.chipPrimaryText]}>
-                {refreshingLocation ? 'Memperbarui...' : 'Perbarui Lokasi'}
+                {refreshingLocation ? 'Mencari GPS...' : 'Perbarui Lokasi'}
               </Text>
             </Pressable>
           ) : null}
@@ -366,7 +418,7 @@ export function InteractiveMap({
 
       {tileError ? (
         <Text style={styles.warningText}>
-          Sebagian ubin peta OpenStreetMap belum termuat (cek koneksi internet). Marker, radius, dan perhitungan jarak tetap aktif.
+          Sebagian ubin peta ({mapLayer === 'satellite' ? 'Esri World Imagery' : 'OpenStreetMap'}) belum termuat. Marker, radius, dan perhitungan jarak tetap aktif.
         </Text>
       ) : null}
 
@@ -391,6 +443,9 @@ export function InteractiveMap({
             </Text>
           </View>
         ) : null}
+        <Text style={styles.attributionText}>
+          {mapLayer === 'satellite' ? 'Imagery © Esri, Maxar, Earthstar Geographics' : '© OpenStreetMap contributors'}
+        </Text>
       </View>
     </View>
   );
@@ -431,6 +486,14 @@ const styles = StyleSheet.create({
     borderColor: academicTheme.borderStrong,
     backgroundColor: academicTheme.surfaceMuted,
   },
+  chipLayerActive: {
+    borderColor: academicTheme.primary,
+    backgroundColor: academicTheme.primarySoft,
+  },
+  chipLayerActiveText: {
+    color: academicTheme.primary,
+    fontWeight: '700',
+  },
   chipPrimary: {
     borderColor: academicTheme.primary,
     backgroundColor: academicTheme.primary,
@@ -449,7 +512,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: academicTheme.border,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: '#1f2a1f',
   },
   warningText: {
     fontSize: 12,
@@ -458,8 +521,9 @@ const styles = StyleSheet.create({
   legendRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 14,
+    gap: 12,
     alignItems: 'center',
+    justifyContent: 'space-between',
   },
   legendItem: {
     flexDirection: 'row',
@@ -473,6 +537,10 @@ const styles = StyleSheet.create({
   },
   legendText: {
     fontSize: 12,
+    color: academicTheme.textSecondary,
+  },
+  attributionText: {
+    fontSize: 11,
     color: academicTheme.textSecondary,
   },
 });

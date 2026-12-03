@@ -63,6 +63,7 @@
     "lint": "expo lint",
     "test:demo": "node scripts/test-demo-state.cjs",
     "test:location": "node scripts/test-location-validation.cjs",
+    "test:gps": "node scripts/test-gps-and-map.cjs",
     "test:p9:unit": "node scripts/test-p9-unit.cjs",
     "test:p9:emulator": "node scripts/test-p9-emulator-rules.cjs",
     "test:p9:backend": "node scripts/test-p9-backend-e2e.cjs",

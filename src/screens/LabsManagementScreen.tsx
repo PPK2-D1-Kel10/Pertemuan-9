@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { BulkCsvImportPanel } from '@/components/BulkCsvImportPanel';
 import { InteractiveMap } from '@/components/InteractiveMap';
@@ -68,6 +68,14 @@ export default function LabsManagementScreen() {
 
   const [locating, setLocating] = useState(false);
   const [pendingCoords, setPendingCoords] = useState<{ lat: number; lon: number; acc: number } | null>(null);
+  const locationAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      locationAbortRef.current?.abort();
+      locationAbortRef.current = null;
+    };
+  }, []);
 
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -142,20 +150,29 @@ export default function LabsManagementScreen() {
   };
 
   const handleFetchMyLocation = async () => {
+    locationAbortRef.current?.abort();
+    const controller = new AbortController();
+    locationAbortRef.current = controller;
+
     setLocating(true);
     setModalError('');
     setPendingCoords(null);
     try {
-      const pos = await requestAndGetCurrentLocation();
+      const pos = await requestAndGetCurrentLocation({ signal: controller.signal });
+      if (controller.signal.aborted) return;
       setPendingCoords({
         lat: Number(pos.latitude.toFixed(6)),
         lon: Number(pos.longitude.toFixed(6)),
         acc: Math.round(pos.accuracyMeters),
       });
     } catch (err: any) {
+      if (err?.code === 'aborted') return;
       setModalError(err?.message || 'Gagal mengambil lokasi perangkat Anda.');
     } finally {
-      setLocating(false);
+      if (locationAbortRef.current === controller) {
+        locationAbortRef.current = null;
+        setLocating(false);
+      }
     }
   };
 
@@ -402,7 +419,10 @@ export default function LabsManagementScreen() {
       <AppModal
         visible={labModalOpen}
         title={editingLab ? 'Edit Laboratorium & Kebijakan Denda' : 'Tambah Laboratorium Baru'}
-        onClose={() => setLabModalOpen(false)}
+        onClose={() => {
+          locationAbortRef.current?.abort();
+          setLabModalOpen(false);
+        }}
       >
         {modalError ? <AlertBanner type="error" message={modalError} /> : null}
         <Input label="Kode Laboratorium" placeholder="Contoh: LAB-RPL" value={labCode} onChangeText={setLabCode} editable={!editingLab} />

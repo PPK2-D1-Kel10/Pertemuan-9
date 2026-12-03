@@ -15,6 +15,7 @@ Seluruh hasil pengujian di bawah ini dipisahkan secara ketat menurut lingkungann
 | ESLint (Expo + React Compiler) | `npx eslint src` | **PASS** | 0 error, 0 warning |
 | Unit Test Sprint 4 (Grace, Rupiah, WIB, 3 Bulk CSV, Midtrans) | `npm run test:p9:unit` | **PASS** | 9/9 PASS |
 | Unit Test Haversine & Validasi Lokasi | `npm run test:location` | **PASS** | 11/11 PASS |
+| Targeted Test Satellite/Standard Map & 20s GPS Collector | `npm run test:gps` | **PASS** | 7/7 PASS (`GPS-01`..`GPS-06`, `MAP-01`: early stop `<= 20m`, best-fix timeout, mock GPS reject, missing-accuracy reject, `AbortSignal` cleanup, OSM+Esri layers & attribution) |
 | Unit Test Room Booking & WIB | `npm run test:booking` | **PASS** | PASS |
 
 ## 2. Isolated Firebase Emulator Suite (Auth `:9199` + Firestore `:8184`)

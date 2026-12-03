@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import type { InteractiveMapProps } from '@/components/InteractiveMap.types';
+import type { InteractiveMapProps, MapLayerMode } from '@/components/InteractiveMap.types';
 import { academicTheme } from '@/styles/theme';
 import { isValidCoordinate } from '@/utils/locationValidation';
 
 const FALLBACK_LAT = -7.0519;
 const FALLBACK_LON = 110.4381;
 
-function buildLeafletHtml(selectable: boolean) {
+function buildLeafletHtml(selectable: boolean, initialLayer: MapLayerMode) {
   return `<!DOCTYPE html>
 <html lang="id">
 <head>
@@ -16,7 +16,7 @@ function buildLeafletHtml(selectable: boolean) {
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <style>
-  html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #e2e8f0; font-family: sans-serif; }
+  html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #1f2a1f; font-family: sans-serif; }
 </style>
 </head>
 <body>
@@ -25,11 +25,18 @@ function buildLeafletHtml(selectable: boolean) {
 <script>
 (function() {
   var map = L.map('map', { zoomControl: true }).setView([${FALLBACK_LAT}, ${FALLBACK_LON}], 16);
-  var tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  var standardLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; OpenStreetMap contributors'
   });
-  tiles.addTo(map);
+  var satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19,
+    attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics'
+  });
+
+  var currentLayer = ${initialLayer === 'satellite' ? 'satelliteLayer' : 'standardLayer'};
+  currentLayer.addTo(map);
+
   var group = L.layerGroup().addTo(map);
   var state = {};
 
@@ -47,6 +54,14 @@ function buildLeafletHtml(selectable: boolean) {
       : ''
   }
 
+  window.__setMapLayer = function(mode) {
+    var next = mode === 'satellite' ? satelliteLayer : standardLayer;
+    if (currentLayer === next) return;
+    map.removeLayer(currentLayer);
+    next.addTo(map);
+    currentLayer = next;
+  };
+
   window.__updateMapState = function(next) {
     state = next || {};
     group.clearLayers();
@@ -60,9 +75,9 @@ function buildLeafletHtml(selectable: boolean) {
       labCircle = L.circle([state.labLat, state.labLon], {
         radius: radius,
         color: color,
-        weight: 2,
+        weight: 2.5,
         fillColor: color,
-        fillOpacity: 0.16
+        fillOpacity: 0.18
       }).addTo(group);
       L.circleMarker([state.labLat, state.labLon], {
         radius: 7,
@@ -77,10 +92,10 @@ function buildLeafletHtml(selectable: boolean) {
       if (state.accuracyMeters > 0) {
         L.circle([state.userLat, state.userLon], {
           radius: Math.min(state.accuracyMeters, 1500),
-          color: '#0284C7',
+          color: '#38BDF8',
           weight: 1.5,
           dashArray: '5,5',
-          fillOpacity: 0.08
+          fillOpacity: 0.12
         }).addTo(group);
       }
       L.circleMarker([state.userLat, state.userLon], {
@@ -142,19 +157,23 @@ export function InteractiveMap({
   distanceMeters,
   isWithinRadius,
   selectable = false,
+  defaultLayer = 'standard',
   onSelectLocation,
   onRefreshLocation,
   refreshingLocation = false,
   height = 300,
 }: InteractiveMapProps) {
   const webViewRef = useRef<WebView | null>(null);
+  const [mapLayer, setMapLayer] = useState<MapLayerMode>(defaultLayer);
   const [webReady, setWebReady] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
 
   const hasLab = isValidCoordinate(labLatitude, labLongitude);
   const hasUser = isValidCoordinate(userLatitude, userLongitude);
 
-  const html = useMemo(() => buildLeafletHtml(selectable), [selectable]);
+  // HTML dibangun sekali agar WebView tidak reload saat ganti layer atau koordinat
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const html = useMemo(() => buildLeafletHtml(selectable, defaultLayer), [selectable]);
 
   const serializedState = useMemo(
     () =>
@@ -176,6 +195,11 @@ export function InteractiveMap({
     webViewRef.current.injectJavaScript(`window.__updateMapState && window.__updateMapState(${serializedState}); true;`);
   }, [webReady, serializedState]);
 
+  useEffect(() => {
+    if (!webReady || !webViewRef.current) return;
+    webViewRef.current.injectJavaScript(`window.__setMapLayer && window.__setMapLayer(${JSON.stringify(mapLayer)}); true;`);
+  }, [webReady, mapLayer]);
+
   const handleMessage = (event: WebViewMessageEvent) => {
     try {
       const msg = JSON.parse(event.nativeEvent.data || '{}');
@@ -194,9 +218,29 @@ export function InteractiveMap({
     <View style={styles.wrapper}>
       <View style={styles.toolbar}>
         <Text style={styles.toolbarTitle}>
-          {selectable ? 'Peta Interaktif — Ketuk peta untuk titik lab' : 'Peta Lokasi & Radius Presensi (OSM)'}
+          {selectable ? 'Peta Interaktif — Ketuk peta untuk titik lab' : 'Peta Lokasi & Radius Presensi'}
         </Text>
         <View style={styles.controls}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: mapLayer === 'standard' }}
+            style={[styles.chip, mapLayer === 'standard' && styles.chipLayerActive]}
+            onPress={() => setMapLayer('standard')}
+          >
+            <Text style={[styles.chipText, mapLayer === 'standard' && styles.chipLayerActiveText]}>
+              Peta Standar
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: mapLayer === 'satellite' }}
+            style={[styles.chip, mapLayer === 'satellite' && styles.chipLayerActive]}
+            onPress={() => setMapLayer('satellite')}
+          >
+            <Text style={[styles.chipText, mapLayer === 'satellite' && styles.chipLayerActiveText]}>
+              Satelit
+            </Text>
+          </Pressable>
           {hasLab ? (
             <Pressable
               style={styles.chip}
@@ -228,7 +272,7 @@ export function InteractiveMap({
               disabled={refreshingLocation}
             >
               <Text style={[styles.chipText, styles.chipPrimaryText]}>
-                {refreshingLocation ? 'Memperbarui...' : 'Perbarui Lokasi'}
+                {refreshingLocation ? 'Mencari GPS...' : 'Perbarui Lokasi'}
               </Text>
             </Pressable>
           ) : null}
@@ -239,7 +283,7 @@ export function InteractiveMap({
         {loadFailed ? (
           <View style={styles.fallbackBox}>
             <Text style={styles.fallbackText}>
-              Peta OpenStreetMap belum dapat dimuat (periksa koneksi internet). Validasi jarak & koordinat tetap berfungsi.
+              Peta ({mapLayer === 'satellite' ? 'Esri World Imagery' : 'OpenStreetMap'}) belum dapat dimuat (periksa koneksi internet). Validasi jarak & koordinat tetap berfungsi.
             </Text>
           </View>
         ) : (
@@ -251,7 +295,7 @@ export function InteractiveMap({
             domStorageEnabled
             onMessage={handleMessage}
             onError={() => setLoadFailed(true)}
-            style={{ flex: 1, backgroundColor: '#E2E8F0' }}
+            style={{ flex: 1, backgroundColor: '#1f2a1f' }}
           />
         )}
       </View>
@@ -263,6 +307,9 @@ export function InteractiveMap({
         {hasUser && typeof distanceMeters === 'number' ? (
           <Text style={styles.legendText}>Jarak Anda: {distanceMeters.toFixed(1)} m</Text>
         ) : null}
+        <Text style={styles.legendText}>
+          {mapLayer === 'satellite' ? 'Imagery © Esri, Maxar, Earthstar Geographics' : '© OpenStreetMap contributors'}
+        </Text>
       </View>
     </View>
   );
@@ -303,6 +350,14 @@ const styles = StyleSheet.create({
     borderColor: academicTheme.borderStrong,
     backgroundColor: academicTheme.surfaceMuted,
   },
+  chipLayerActive: {
+    borderColor: academicTheme.primary,
+    backgroundColor: academicTheme.primarySoft,
+  },
+  chipLayerActiveText: {
+    color: academicTheme.primary,
+    fontWeight: '700',
+  },
   chipPrimary: {
     borderColor: academicTheme.primary,
     backgroundColor: academicTheme.primary,
@@ -321,7 +376,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: academicTheme.border,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: '#1f2a1f',
   },
   fallbackBox: {
     flex: 1,
@@ -341,7 +396,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   legendText: {
-    fontSize: 12,
+    fontSize: 11,
     color: academicTheme.textSecondary,
   },
 });

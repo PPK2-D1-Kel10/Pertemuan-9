@@ -34,3 +34,14 @@ Tindak lanjut menyeluruh terhadap masukan presentasi tanggal **2 Desember 2026**
 
 ### Phase 6 & 9 — Shared Web Readiness, Testing & Dokumentasi
 - Menambahkan `firebase.hosting.p9.json` khusus dedicated site `praktiku-p9-kel10` (tanpa menyentuh `zerovaapp.web.app`), `Dockerfile` Rp0-friendly, pembaruan `render.yaml`, serta suite pengujian E2E `scripts/test-p9-final-improvements.cjs` dan dokumentasi lengkap.
+
+### Integrasi Kontribusi Anggota Terbaru (3 Desember 2026 — PR #3 `Izayunus13` / `Zandhika13`)
+- Mengintegrasikan `main` terbaru (`f21c451` / `7138ada`, `feature/satellite-radius-map`) secara semantik ke branch `feature/final-improvement-sprint4` tanpa menghapus kontribusi anggota.
+- **Peta Interaktif Standar & Satelit (Web & Android/iOS)**: Menyatukan visualisasi satelit **Esri World Imagery** (`Izayunus13`) dengan peta interaktif **OpenStreetMap + Leaflet** melalui tombol pilih **Peta Standar** vs **Satelit** (keduanya Rp0 tanpa API key, dilengkapi atribusi wajib `© OpenStreetMap contributors` dan `Imagery © Esri, Maxar, Earthstar Geographics`). Mempertahankan `LocationRadiusView.tsx` (beserta fungsi proyeksi `project`), zoom, pan, marker, radius, akurasi GPS, fit bounds, dan pemilihan titik lab Aslab.
+- **Pengambilan GPS 20 Detik & Anti-Fake GPS**: Mengintegrasikan `collectBestFix` (`MAX_WAIT_MS = 20000`, early stop `<= 20 m`), penolakan Android mock location (`loc.mocked`), dan penolakan fix tanpa informasi akurasi valid, serta menambahkan `AbortSignal` pada `LocationAttendanceScreen.tsx` & `LabsManagementScreen.tsx` agar watcher GPS selalu dibersihkan saat selesai, timeout, dibatalkan, atau pengguna meninggalkan halaman.
+
+## Kontribusi Anggota Kelompok 10
+- **berelax (Fazl)**: Arsitektur 3 role (Aslab/Asprak/Praktikan), manajemen laboratorium, 3 Bulk Insert CSV + perbaikan Asprak insert, presensi lokasi + grace period + denda otomatis, Gemini AI Free Tier, Midtrans Snap Sandbox & verified webhook, real FCM (Web/Android/Backend + outbox), peta interaktif lintas platform, diagnostik lokasi, dan kesiapan Shared Web Hosting.
+- **novelyac**: Fitur Room Booking anti-bentrok (`BookingFields.tsx`, `bookingService.ts`, `booking.ts`, `test-booking.cjs`), validasi jadwal WIB, dan pengelolaan tanggal riwayat Dashboard Aslab.
+- **Izayunus13 (Zandhika13)**: Visualisasi peta satelit radius berbasis Esri World Imagery (`LocationRadiusView.tsx`, proyeksi Web Mercator), pengumpul fix GPS terbaik maks 20 detik (early stop `<= 20 m`), deteksi Android mock location (fake GPS), dan penolakan fix tanpa informasi akurasi.
+

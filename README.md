@@ -15,12 +15,12 @@ Repository resmi Kelompok 10 PPK2-D1: `https://github.com/PPK2-D1-Kel10/Pertemua
 2. **Real Firebase Cloud Messaging (FCM) + Persistent Outbox**:
    - Web (`firebase/messaging` + `/firebase-messaging-sw.js` + VAPID key, user-gesture permission) & Android (`expo-notifications` native FCM device token + channel `praktiku-default`).
    - Backend device registry per UID (multi-device, reassign otomatis saat ganti akun, pencabutan token saat logout), persistent `notificationOutbox`, deduplikasi idempoten, bounded retry, pembersihan token invalid otomatis, dan strict recipient filtering untuk 11 event bisnis.
-3. **Cross-Platform Interactive Map (Rp0 — Tanpa Google Maps Berbayar)**:
-   - Web: **Leaflet + OpenStreetMap** (SSR-safe dynamic import, marker Lab & Praktikan, lingkaran radius, lingkaran akurasi GPS, zoom/pan, Fokus Lab, Fokus Saya, Lihat Semua, dan klik peta untuk memilih titik lab oleh Aslab).
-   - Android/iOS: **OpenStreetMap + Leaflet** via `react-native-webview`.
-4. **Diagnostik Lokasi Akurat**:
+3. **Cross-Platform Interactive Map — Standar & Satelit (Rp0, Tanpa Google Maps Berbayar)**:
+   - Web & Android/iOS mendukung toggle **Peta Standar (OpenStreetMap)** dan **Satelit (Esri World Imagery — integrasi kontribusi `Izayunus13` PR #3)** lengkap dengan atribusi resmi, zoom/pan, marker Lab & Praktikan, lingkaran radius, lingkaran akurasi GPS, Fokus Lab/Saya/Lihat Semua, dan Aslab click-to-pick.
+4. **Pengambilan GPS Ketat & Diagnostik Lokasi Akurat**:
+   - Mengumpulkan fix GPS hingga maks **20 detik** dengan early stop `<= 20 m`, menolak **Android mock location (fake GPS)**, menolak fix tanpa akurasi valid, dan membersihkan listener otomatis saat unmount/timeout.
    - Membedakan secara tegas: `Dalam Radius`, `Di Luar Radius`, `Akurasi Tidak Mencukupi`, `Lokasi Belum Tersedia`, `Sesi Belum Dibuka`, `Sesi Sudah Ditutup`, dan `Backend Tidak Tersedia`.
-   - High-accuracy multi-sample retry, deteksi koordinat tertukar (Lat/Lon Indonesia), dan peringatan kalibrasi bila lab masih memakai titik contoh Jakarta.
+   - Deteksi koordinat tertukar (Lat/Lon Indonesia) dan peringatan kalibrasi bila lab masih memakai titik contoh Jakarta.
 
 ---
 

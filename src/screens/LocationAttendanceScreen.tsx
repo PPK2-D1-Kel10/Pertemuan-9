@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { InteractiveMap } from '@/components/InteractiveMap';
 import { SessionStatusBadge } from '@/components/SessionStatusBadge';
@@ -50,9 +50,16 @@ export default function LocationAttendanceScreen() {
   const [submitSuccess, setSubmitSuccess] = useState('');
   const [createdBillId, setCreatedBillId] = useState<string | null>(null);
 
+  const locationAbortRef = useRef<AbortController | null>(null);
+
   useEffect(() => {
     void checkForegroundLocationPermission().then(setPermissionStatus);
     void checkP9BackendHealth().then(setBackendHealth);
+    return () => {
+      // Pastikan watcher GPS dihentikan segera saat pengguna meninggalkan halaman
+      locationAbortRef.current?.abort();
+      locationAbortRef.current = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -84,14 +91,21 @@ export default function LocationAttendanceScreen() {
   }, [user, sessionId]);
 
   const handleCheckLocation = async () => {
+    // Hentikan pencarian GPS sebelumnya bila masih berjalan
+    locationAbortRef.current?.abort();
+    const controller = new AbortController();
+    locationAbortRef.current = controller;
+
     setCheckingLocation(true);
     setLocationError('');
     setSubmitError('');
     try {
-      const loc = await requestAndGetCurrentLocation();
+      const loc = await requestAndGetCurrentLocation({ signal: controller.signal });
+      if (controller.signal.aborted) return;
       setReading(loc);
       setPermissionStatus(loc.permissionStatus);
     } catch (err: any) {
+      if (err?.code === 'aborted') return;
       if (err?.code === 'permission_denied') {
         setPermissionStatus('denied');
       }
@@ -99,7 +113,10 @@ export default function LocationAttendanceScreen() {
         err?.message || 'Lokasi perangkat belum dapat ditemukan. Pastikan layanan lokasi aktif dan coba kembali.'
       );
     } finally {
-      setCheckingLocation(false);
+      if (locationAbortRef.current === controller) {
+        locationAbortRef.current = null;
+        setCheckingLocation(false);
+      }
     }
   };
 
@@ -219,7 +236,7 @@ export default function LocationAttendanceScreen() {
   return (
     <Screen
       title="Presensi Berbasis Lokasi"
-      subtitle="Validasi lokasi perangkat, peta interaktif OpenStreetMap, waktu server, grace period, dan denda otomatis."
+      subtitle="Validasi lokasi perangkat, peta interaktif (Standar & Satelit), waktu server, grace period, dan denda otomatis."
     >
       <Card>
         <View style={ds.sessionHeader}>
@@ -354,7 +371,7 @@ export default function LocationAttendanceScreen() {
 
         {Platform.OS === 'web' ? (
           <Text style={ds.small}>
-            Catatan Web: Geolocation bekerja pada HTTPS atau localhost. Jika akurasi Wi-Fi laptop rendah, gunakan HP dengan GPS aktif atau minta Aslab menyesuaikan batas akurasi lab.
+            Catatan Web: Pencarian GPS otomatis memilih sampel paling akurat (maks 20 detik, berhenti awal ≤ 20 m). Geolocation memerlukan HTTPS atau localhost.
           </Text>
         ) : null}
 

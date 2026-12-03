@@ -1,3 +1,5 @@
+export type MapLayerMode = 'standard' | 'satellite';
+
 export type InteractiveMapProps = {
   labLatitude?: number | null;
   labLongitude?: number | null;
@@ -9,6 +11,7 @@ export type InteractiveMapProps = {
   distanceMeters?: number | null;
   isWithinRadius?: boolean | null;
   selectable?: boolean;
+  defaultLayer?: MapLayerMode;
   onSelectLocation?: (coords: { latitude: number; longitude: number }) => void;
   onRefreshLocation?: () => void;
   refreshingLocation?: boolean;

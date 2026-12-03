@@ -491,14 +491,17 @@ flowchart LR
   FCMAPI -. "Push Background/Foreground" .-> WebSW & AndFCM
 ```
 
-### 8.2 Peta Interaktif Lintas Platform (OpenStreetMap + Leaflet — Rp0)
+### 8.2 Peta Interaktif Lintas Platform (Peta Standar OSM & Satelit Esri — Rp0)
 
-| Platform | Implementasi | Fitur Utama | Biaya API |
+| Platform | Implementasi | Fitur Utama | Penyedia Tile, Lisensi & Biaya |
 | :--- | :--- | :--- | :--- |
-| **Web** | `src/components/InteractiveMap.web.tsx` (`leaflet` dynamic SSR-safe + OSM tiles + custom SVG `divIcon` + `ResizeObserver`) | Marker Lab & Praktikan, lingkaran radius & akurasi GPS, garis jarak, warna dalam/luar radius, Fokus Lab/Saya/Lihat Semua, **Aslab click-to-pick + live radius preview** | **Rp0** (OpenStreetMap) |
-| **Android / iOS** | `src/components/InteractiveMap.native.tsx` (`react-native-webview` + OSM Leaflet + `postMessage` bridge) | Zoom/pan, marker Lab & Praktikan, radius & akurasi, kontrol fokus, Aslab tap-to-pick, fallback offline | **Rp0** (tanpa Google Maps API berbayar) |
+| **Web** | `src/components/InteractiveMap.web.tsx` (`leaflet` dynamic SSR-safe + custom SVG `divIcon` + `ResizeObserver`) | Toggle **Peta Standar / Satelit**, marker Lab & Praktikan, lingkaran radius & akurasi GPS, garis jarak, warna dalam/luar radius, Fokus Lab/Saya/Lihat Semua, **Aslab click-to-pick + live radius preview** | **Rp0** (tanpa API key): OpenStreetMap (`© OpenStreetMap contributors`, ODbL) & Esri World Imagery (`Imagery © Esri, Maxar, Earthstar Geographics` — integrasi PR #3 `Izayunus13`) |
+| **Android / iOS** | `src/components/InteractiveMap.native.tsx` (`react-native-webview` + Leaflet + `postMessage` bridge) & `LocationRadiusView.tsx` | Toggle **Peta Standar / Satelit**, zoom/pan, marker Lab & Praktikan, radius & akurasi, kontrol fokus, Aslab tap-to-pick, fallback offline | **Rp0** (tanpa Google Maps API berbayar; atribusi tampil eksplisit) |
 
-### 8.3 Peningkatan Diagnostik Lokasi & Integrasi 3 Role
+> **Catatan Kuota & Lisensi Tile:** OpenStreetMap tile server mensyaratkan penggunaan wajar (non-scraping / *OSM Tile Usage Policy*) dengan atribusi `© OpenStreetMap contributors`. Esri World Imagery gratis untuk keperluan edukasi/non-komersial dengan atribusi `Imagery © Esri, Maxar, Earthstar Geographics` dan batas fair-use. Keduanya tidak memerlukan kartu kredit maupun API key berbayar.
+
+### 8.3 Peningkatan GPS 20 Detik, Anti-Mock Location & Integrasi 3 Role
+- **Pengambilan GPS Terbaik (Integrasi PR #3 `Izayunus13`)**: `src/services/locationService.ts` (`collectBestFix`) memantau GPS hingga maksimal **20 detik** (`BestForNavigation` / `enableHighAccuracy: true`), berhenti lebih awal pada akurasi **≤ 20 meter**, menolak **Android mock location** (`loc.mocked`), menolak fix tanpa akurasi valid, dan membersihkan listener via `AbortSignal` saat selesai, timeout, dibatalkan, atau pengguna meninggalkan halaman.
 - **Pemisahan Status Presensi Lokasi**: UI & Backend (`reasonCode`) memisahkan `Dalam Radius`, `Di Luar Radius`, `Akurasi Tidak Mencukupi`, `Lokasi Belum Tersedia`, `Sesi Belum Dibuka`, `Sesi Sudah Ditutup`, dan `Backend Tidak Tersedia`.
 - **Perbaikan Single & Bulk Insert Asprak**: `nim` opsional untuk Asprak (wajib untuk Praktikan), validasi inline, pesan alasan `skipped[].reason` eksplisit (tidak pernah menampilkan sukses palsu), serta proteksi akun `aslab` dari downgrade.
 - **Membership-Scoped Sessions**: `ScheduleScreen` dan `HomeScreen` memfilter sesi Praktikan secara real-time berdasarkan `labMemberships` aktif; Asprak melihat seluruh sesi dari laboratorium tugasnya.

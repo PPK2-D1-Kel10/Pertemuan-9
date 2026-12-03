@@ -37,10 +37,10 @@ Backend Node.js (`scripts/p9-backend-server.cjs`) membutuhkan:
 - HTTPS publik (wajib untuk browser Geolocation, Web FCM, dan Webhook Midtrans)
 - Environment variables rahasia (`FIREBASE_SERVICE_ACCOUNT_JSON`, `GEMINI_API_KEY`, `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, `MIDTRANS_SIGNATURE_SECRET_KEY`, `MIDTRANS_PUBLIC_BASE_URL`, `P9_ALLOWED_ORIGINS`)
 
-| Opsi Hosting | Biaya | Perlu Kartu? | Batasan Free Tier | Rekomendasi |
+| Opsi Hosting | Biaya | Perlu Kartu? | Batasan Free Tier (Diverifikasi 2026) | Rekomendasi |
 | :--- | :--- | :--- | :--- | :--- |
-| **Render — Manual Web Service (Free)** | Rp0 | **Tidak** (selama dibuat manual lewat *New → Web Service*, **bukan** lewat *Blueprint / render.yaml*) | 512 MB RAM, 750 jam/bulan, spin-down setelah 15 menit idle (cold start ~30–50 detik), HTTPS otomatis | **Utama (Paling Stabil & Resmi)** |
-| **Hugging Face Spaces (Docker Free)** | Rp0 | **Tidak** | CPU Basic 2 vCPU / 16 GB RAM, HTTPS otomatis, sleep setelah 48 jam idle; pakai `Dockerfile` di root repo (port `7860`) | **Alternatif Rp0 Terbaik jika Render tetap meminta kartu** |
+| **Render — Manual Web Service (Free)** | Rp0 | **Tidak** (buat manual via *New → Web Service*, **bukan** *Blueprint*) | 512 MB RAM, 5 GB bandwidth/bulan, spin-down 15 mnt idle (cold start 30–60 dtk), HTTPS otomatis, mendukung outbound Firebase/FCM/Gemini/Midtrans | **Prioritas 1 (Utama)** |
+| **alwaysdata Free** | Rp0 | **Tidak** | Paket personal gratis (100 MB storage, native Node.js, Let's Encrypt HTTPS otomatis, outbound API Firebase/FCM/Gemini/Midtrans diizinkan, tanpa batas waktu untuk non-komersial) | **Prioritas 2 (Jika Render meminta kartu)** |
 | **Firebase Cloud Functions / Cloud Run** | Blaze | **Ya (Wajib Billing)** | Memerlukan pengaktifan Blaze Plan | **TIDAK DIGUNAKAN** (melanggar syarat Rp0 tanpa billing) |
 | **Tunnel Laptop Sementara** | Rp0 | Tidak | Mati saat laptop ditutup/pindah Wi-Fi | **Tidak disarankan** untuk akses multi-device permanen |
 

@@ -81,9 +81,7 @@ async function main() {
     console.log(`[MEMBERSHIP ACTIVE] ${id}`);
   }
 
-  // 2. Seed 3 clean Demo Anywhere sessions for today (WIB)
-  const lateStart = new Date(now.getTime() - 30 * 60 * 1000);
-  const lateEnd = new Date(now.getTime() + 90 * 60 * 1000);
+  // 2. Seed 3 clean Demo Anywhere sessions usable ANYTIME today (WIB) without colliding with daytime 1-click Demo slots
   const baseDemoPolicy = {
     labId: 'lab_demo_anywhere',
     labName: 'Lab Demo — Anywhere',
@@ -103,27 +101,27 @@ async function main() {
       id: `demo_ontime_${dateCompact}`,
       practicumName: 'Demo Final — Presensi Tepat Waktu (Anywhere)',
       date: todayWib,
-      startTime: '18:00',
-      endTime: '20:00',
-      scheduledStartAt: `${todayWib}T18:00:00+07:00`,
+      startTime: '23:30',
+      endTime: '23:55',
+      scheduledStartAt: `${todayWib}T23:30:00+07:00`,
       status: 'open',
     },
     {
       id: `demo_late_${dateCompact}`,
       practicumName: 'Demo Final — Simulasi Keterlambatan & Denda',
       date: todayWib,
-      startTime: getWibHhMm(lateStart),
-      endTime: getWibHhMm(lateEnd),
-      scheduledStartAt: lateStart.toISOString(),
+      startTime: '00:15',
+      endTime: '01:15',
+      scheduledStartAt: `${todayWib}T00:15:00+07:00`,
       status: 'open',
     },
     {
       id: `demo_leave_${dateCompact}`,
       practicumName: 'Demo Final — Pengajuan Izin & Gemini AI',
       date: todayWib,
-      startTime: '20:30',
-      endTime: '22:00',
-      scheduledStartAt: `${todayWib}T20:30:00+07:00`,
+      startTime: '22:00',
+      endTime: '23:00',
+      scheduledStartAt: `${todayWib}T22:00:00+07:00`,
       status: 'scheduled',
     },
   ];

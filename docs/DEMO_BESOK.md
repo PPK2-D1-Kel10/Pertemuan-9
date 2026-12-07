@@ -9,11 +9,11 @@
   - Asprak: `asisten.demo@praktiku.undip.ac.id`
   - Praktikan: `praktikan.demo@praktiku.undip.ac.id`
 
-## 2. Data Demo Siap Pakai Hari Ini (`2026-12-08` WIB)
-Seluruh data berikut sudah aktif di Firestore Cloud (`zerovaapp` `/pertemuan9Data/app`) tanpa menghapus histori lama:
-1. **`demo_ontime_20261208`** — *Demo Final — Presensi Tepat Waktu (Anywhere)* (`open`, `18:00–20:00 WIB`).
-2. **`demo_late_20261208`** — *Demo Final — Simulasi Keterlambatan & Denda* (`open`, sudah lewat grace period → otomatis menghasilkan status `Terlambat` + tagihan denda Rp5.000).
-3. **`demo_leave_20261208`** — *Demo Final — Pengajuan Izin & Gemini AI* (`scheduled`, `20:30–22:00 WIB`, bersih tanpa izin sebelumnya).
+## 2. Data Demo Siap Pakai Kapan Saja Hari Ini (`2026-12-08` WIB)
+Seluruh data berikut sudah aktif di Firestore Cloud (`zerovaapp` `/pertemuan9Data/app`) tanpa menghapus histori lama dan **tidak bentrok** dengan slot siang tombol 1-klik Demo WIB:
+1. **`demo_ontime_20261208`** — *Demo Final — Presensi Tepat Waktu (Anywhere)* (`open`, `23:30–23:55 WIB` → presensi kapan saja hari ini otomatis **`Tepat Waktu`**).
+2. **`demo_late_20261208`** — *Demo Final — Simulasi Keterlambatan & Denda* (`open`, `00:15–01:15 WIB` → presensi kapan saja hari ini otomatis **`Terlambat`** + tagihan denda **Rp5.000**).
+3. **`demo_leave_20261208`** — *Demo Final — Pengajuan Izin & Gemini AI* (`scheduled`, `22:00–23:00 WIB`, bersih tanpa izin sebelumnya).
 4. **`bill_demo_sandbox_20261208`** — Tagihan denda Midtrans Sandbox `unpaid` (Rp5.000) siap dibayar langsung.
 5. **Membership Aktif 3 Role**: `lab_demo_anywhere`, `lab_ppk_cloud_a` (FSM Undip), `lab_ppk_cloud_b` (FSM Undip).
 

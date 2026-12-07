@@ -23,7 +23,7 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.ppk2d1kel10.praktikupertemuan9",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 5,
+      "versionCode": 6,
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",

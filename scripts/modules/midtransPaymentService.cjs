@@ -372,6 +372,20 @@ async function applyVerifiedPaymentStatus(db, orderId, gatewayStatus, sourceLabe
         createdAt: nowIso,
         serverTimestamp: FieldValue.serverTimestamp(),
       });
+    } else if (transition.nextStatus === 'pending') {
+      const notifRef = p9Doc(db, 'notifications', `notif_pay_pending_${orderId}`);
+      tx.set(notifRef, {
+        recipientUid: billData.studentUid,
+        type: 'payment_pending',
+        title: 'Menunggu Pembayaran Denda',
+        message: `Transaksi ${orderId} sebesar ${formatRupiah(billData.amount)} untuk ${billData.practicumName} berstatus pending. Selesaikan pembayaran di Midtrans Sandbox.`,
+        billId,
+        paymentId: orderId,
+        isRead: false,
+        readAt: null,
+        createdAt: nowIso,
+        serverTimestamp: FieldValue.serverTimestamp(),
+      });
     } else if (transition.nextStatus === 'failed') {
       const nextBillUpdate = {
         status: 'unpaid',

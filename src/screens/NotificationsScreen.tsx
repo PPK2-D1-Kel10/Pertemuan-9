@@ -19,10 +19,14 @@ import type { AppNotification } from '@/types';
 
 function getNotificationBadgeLabel(notif: AppNotification): string {
   switch (notif.type) {
+    case 'payment_pending':
+      return 'Menunggu Pembayaran';
     case 'payment_success':
       return 'Lunas';
     case 'payment_failed':
       return 'Ditolak';
+    case 'session_created':
+      return 'Sesi Baru';
     case 'bill_created':
       return 'Tagihan Denda';
     case 'attendance_opened':

@@ -139,7 +139,7 @@ async function classifyWithGemini(reasonOnly, modelName) {
     contents: [{ role: 'user', parts: [{ text: `Alasan izin praktikan: "${reasonOnly}"` }] }],
     generationConfig: {
       temperature: 0.1,
-      maxOutputTokens: 200,
+      maxOutputTokens: 512,
       responseMimeType: 'application/json',
       responseSchema: {
         type: 'OBJECT',
@@ -173,7 +173,11 @@ async function classifyWithGemini(reasonOnly, modelName) {
     throw new Error('Respons Gemini kosong.');
   }
 
-  const parsed = JSON.parse(rawText);
+  const cleanedJson = String(rawText)
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '');
+  const parsed = JSON.parse(cleanedJson);
   const category = ALLOWED_CATEGORIES.includes(parsed.category) ? parsed.category : 'Lain-lain';
   const rawConf = typeof parsed.confidence === 'number' ? parsed.confidence : 0.85;
   const confidence = Math.max(0, Math.min(1, Number(rawConf.toFixed(2))));
@@ -245,8 +249,49 @@ async function handleP9LeaveClassify(req, res, { rawBody, corsOrigin, sendJson, 
     return;
   }
 
-  // Hanya kirim teks alasan izin (TANPA PII, koordinat, atau info pembayaran) ke Gemini
-  const aiResult = await classifyWithGemini(rawReason, state.model);
+  // Hanya kirim teks alasan izin (TANPA PII, koordinat, atau info pembayaran) ke Gemini.
+  // Retry otomatis & fallback ke model Free Tier lain bila terjadi error transien (502/503/429).
+  const candidateModels = [
+    state.model,
+    ...PREFERRED_MODELS.filter((m) => m !== state.model),
+  ].slice(0, 3);
+
+  let aiResult = null;
+  let lastClassifyErr = null;
+  for (let i = 0; i < candidateModels.length; i++) {
+    try {
+      aiResult = await classifyWithGemini(rawReason, candidateModels[i]);
+      break;
+    } catch (err) {
+      lastClassifyErr = err;
+      if (i < candidateModels.length - 1) {
+        await new Promise((r) => setTimeout(r, 600));
+      }
+    }
+  }
+
+  if (!aiResult) {
+    // Jangan biarkan dokumen izin terjebak di aiStatus: 'pending' selamanya
+    try {
+      await leaveRef.update({
+        aiStatus: 'failed',
+        aiExplanation: `Analisis Gemini AI gagal sementara (${String(lastClassifyErr?.message || 'upstream error').slice(0, 120)}). Asprak dapat meninjau secara manual.`,
+      });
+    } catch {
+      // ignore
+    }
+    sendJson(
+      res,
+      502,
+      {
+        error: lastClassifyErr?.message || 'Gagal menghubungi Gemini AI.',
+        status: 'failed',
+        geminiConnected: false,
+      },
+      corsOrigin
+    );
+    return;
+  }
 
   let persistedByBackend = false;
   try {

@@ -44,6 +44,8 @@ export default function AssistantSessionScreen() {
   const [endTime, setEndTime] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
+  const [creatingDemo, setCreatingDemo] = useState(false);
+  const [demoNotice, setDemoNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [modalError, setModalError] = useState('');
 
@@ -240,6 +242,68 @@ export default function AssistantSessionScreen() {
     }
   };
 
+  const demoLab = allowedLabs.find((l) => l.id === 'lab_demo_anywhere' || l.isDemo === true || l.labType === 'demo') || null;
+
+  const handleQuickStartDemoSession = async () => {
+    if (!user || !demoLab || creatingDemo) return;
+    setCreatingDemo(true);
+    setDemoNotice(null);
+    try {
+      const now = new Date();
+      const dateWib = todayWib();
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Jakarta',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).formatToParts(now);
+      const h = Number(parts.find((p) => p.type === 'hour')?.value || '8');
+      const m = Number(parts.find((p) => p.type === 'minute')?.value || '0');
+      // Cari slot 30 menit bebas bentrok mulai dari menit sekarang + 1 WIB
+      const fmt = (mins: number) =>
+        `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+      let startMin = Math.min(23 * 60 + 25, h * 60 + m + 1);
+      let endMin = Math.min(23 * 60 + 55, startMin + 25);
+      let foundFreeSlot = false;
+      for (let candStart = startMin; candStart <= 23 * 60 + 25; candStart += 15) {
+        const candEnd = Math.min(23 * 60 + 55, candStart + 25);
+        if (candEnd > candStart && !roomUnavailable(allSessions, dateWib, fmt(candStart), fmt(candEnd), demoLab.name)) {
+          startMin = candStart;
+          endMin = candEnd;
+          foundFreeSlot = true;
+          break;
+        }
+      }
+      if (!foundFreeSlot) {
+        throw new Error('Tidak ada slot WIB kosong tersisa hari ini di Lab Demo. Tutup salah satu sesi demo lama terlebih dahulu.');
+      }
+      const newId = await createSession({
+        classId: demoLab.id,
+        className: demoLab.name,
+        practicumName: `Sesi Demo Anywhere (${fmt(startMin)} WIB)`,
+        courseId: demoLab.courseId,
+        labId: demoLab.id,
+        assistantUid: user.uid,
+        assistantName: profile?.name || 'Asprak Demo',
+        date: dateWib,
+        startTime: fmt(startMin),
+        endTime: fmt(endMin),
+      });
+      await openSession(newId);
+      setDemoNotice({
+        type: 'success',
+        message: `Sesi Demo Anywhere (${dateWib} ${fmt(startMin)}-${fmt(endMin)} WIB) berhasil dibuat, dibuka, dan notifikasi dikirim ke Praktikan.`,
+      });
+    } catch (err: any) {
+      setDemoNotice({
+        type: 'error',
+        message: err?.message || 'Gagal membuat sesi demo cepat. Gunakan tombol + Buat Sesi Baru.',
+      });
+    } finally {
+      setCreatingDemo(false);
+    }
+  };
+
   const filteredSessions = scopedSessions.filter((s) => {
     if (filter === 'Semua') return true;
     return getSessionStatusLabel(s.status) === filter;
@@ -250,6 +314,22 @@ export default function AssistantSessionScreen() {
       title="Pengelolaan Sesi Praktikum"
       subtitle="Buka/tutup sesi dan booking jadwal ruangan pada laboratorium tugas Anda. Konfigurasi lokasi & denda dikelola oleh Aslab."
     >
+      {demoLab ? (
+        <Card>
+          <Text style={ds.cardTitle}>MODE DEMO — {demoLab.name}</Text>
+          <Text style={ds.small}>
+            Buat dan buka sesi simulasi bebas lokasi dengan jadwal aktual WIB sekarang (otomatis mengirim notifikasi ke Praktikan demo).
+          </Text>
+          {demoNotice ? <AlertBanner type={demoNotice.type} message={demoNotice.message} /> : null}
+          <Button
+            label="Buat & Buka Sesi Demo Sekarang (WIB)"
+            onPress={handleQuickStartDemoSession}
+            loading={creatingDemo}
+            disabled={creatingDemo}
+          />
+        </Card>
+      ) : null}
+
       <View style={ds.stats}>
         <View style={ds.stat}>
           <Text style={ds.statNumber}>{allowedLabs.length}</Text>

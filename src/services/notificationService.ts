@@ -40,28 +40,62 @@ export type BusinessNotificationEventPayload = {
   eventKey?: string;
 };
 
+export type EmitNotificationResult = {
+  ok: boolean;
+  status?: number;
+  recipientCount?: number;
+  error?: string;
+};
+
 /**
  * Memicu backend tepercaya (/api/notifications/event) untuk menulis notifikasi persisten
  * dan mengirimkan FCM push ke penerima yang berhak (diotorisasi penuh oleh server).
- * Bersifat non-blocking agar kegagalan jaringan push tidak merusak aksi utama.
+ * Menggunakan bounded retry (maks 3 percobaan) agar cold-start / gangguan transien tidak menghilangkan notifikasi.
  */
-export async function emitBusinessNotificationEvent(payload: BusinessNotificationEventPayload): Promise<void> {
+export async function emitBusinessNotificationEvent(
+  payload: BusinessNotificationEventPayload
+): Promise<EmitNotificationResult> {
   const baseUrl = getBackendBaseUrl();
   const user = auth.currentUser;
-  if (!baseUrl || !user) return;
-  try {
-    const idToken = await user.getIdToken();
-    await fetch(`${baseUrl}/api/notifications/event`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify(payload),
-    });
-  } catch {
-    // Non-blocking fallback
+  if (!baseUrl || !user) {
+    return { ok: false, error: 'Backend URL atau sesi autentikasi tidak tersedia.' };
   }
+
+  let lastError = 'Gagal mengirim event notifikasi.';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const idToken = await user.getIdToken();
+      const resp = await fetch(`${baseUrl}/api/notifications/event`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok) {
+        return {
+          ok: true,
+          status: resp.status,
+          recipientCount: typeof data?.recipientCount === 'number' ? data.recipientCount : 0,
+        };
+      }
+      lastError = data?.error || `HTTP ${resp.status}`;
+      // Hanya retry untuk error transien 5xx / 429; jangan retry 400/401/403
+      if (resp.status < 500 && resp.status !== 429) {
+        console.warn('[NotificationEvent] Ditolak server:', payload.eventType, resp.status, lastError);
+        return { ok: false, status: resp.status, error: lastError };
+      }
+    } catch (err: any) {
+      lastError = err?.message || 'Jaringan tidak terjangkau';
+    }
+    if (attempt < 2) {
+      await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+    }
+  }
+  console.warn('[NotificationEvent] Gagal setelah 3 percobaan:', payload.eventType, lastError);
+  return { ok: false, error: lastError };
 }
 
 export function subscribeUserNotifications(

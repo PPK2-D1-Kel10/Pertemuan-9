@@ -6,7 +6,7 @@ import { AlertBanner, Button, Card, EmptyState, Icon, Screen, SessionCard } from
 import { useAuth } from '@/context/AuthContext';
 import AslabDashboardScreen from '@/screens/AslabDashboardScreen';
 import {
-  subscribeAssistantAttendance,
+  subscribeLabAttendance,
   subscribeStudentAttendance,
 } from '@/services/attendanceService';
 import { subscribeMyLabMemberships } from '@/services/labService';
@@ -78,14 +78,12 @@ export default function HomeScreen() {
     return sessions.filter((s) => (s.labId ? labSet.has(s.labId) : false));
   }, [isAsprak, asprakLabIds, praktikanLabIds, sessions, user?.uid]);
 
-  const asprakSessionIds = useMemo(() => visibleSessions.map((s) => s.id), [visibleSessions]);
-  const asprakSessionKey = asprakSessionIds.join(',');
   const asprakLabKey = asprakLabIds.join(',');
 
   useEffect(() => {
     if (!user || !isAsprak) return;
-    const unsubAtt = asprakSessionIds.length
-      ? subscribeAssistantAttendance(asprakSessionIds, setAssistantAttendance)
+    const unsubAtt = asprakLabIds.length
+      ? subscribeLabAttendance(asprakLabIds, setAssistantAttendance)
       : () => {};
     const unsubLeaves = subscribeAssistantLeaveRequests(setLeaveRequests, asprakLabIds);
     return () => {
@@ -93,7 +91,7 @@ export default function HomeScreen() {
       unsubLeaves();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, isAsprak, asprakSessionKey, asprakLabKey]);
+  }, [user, isAsprak, asprakLabKey]);
 
   if (isAslab) {
     return <AslabDashboardScreen />;

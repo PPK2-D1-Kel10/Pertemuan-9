@@ -514,6 +514,17 @@ async function handleMembershipTransfer(req, res, { rawBody, corsOrigin, sendJso
           updatedAt: nowIso,
         });
       } else {
+        const fromIsDemo = Boolean(fromLab.isDemo === true || fromLab.labType === 'demo');
+        const toIsDemo = Boolean(toLab.isDemo === true || toLab.labType === 'demo');
+        if (fromIsDemo !== toIsDemo) {
+          throw Object.assign(
+            new Error(
+              'Perpindahan keanggotaan antara laboratorium Reguler dan Lab Demo tidak diizinkan agar isolasi data dan keanggotaan demo tetap terjaga.'
+            ),
+            { statusCode: 400 }
+          );
+        }
+
         tx.update(fromMemRef, {
           status: 'transferred',
           transferredToLabId: toLabId,

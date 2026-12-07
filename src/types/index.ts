@@ -324,6 +324,7 @@ export type PaymentAttempt = {
 
 export type NotificationType =
   | 'bill_created'
+  | 'payment_pending'
   | 'payment_success'
   | 'payment_failed'
   | 'session_created'

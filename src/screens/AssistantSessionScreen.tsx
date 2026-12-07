@@ -263,15 +263,19 @@ export default function AssistantSessionScreen() {
       const fmt = (mins: number) =>
         `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
       let startMin = Math.min(23 * 60 + 25, h * 60 + m + 1);
-      let endMin = Math.min(23 * 60 + 55, startMin + 30);
-      for (let shift = 0; shift < 8; shift++) {
-        const candStart = Math.min(23 * 60 + 25, startMin + shift * 5);
+      let endMin = Math.min(23 * 60 + 55, startMin + 25);
+      let foundFreeSlot = false;
+      for (let candStart = startMin; candStart <= 23 * 60 + 25; candStart += 15) {
         const candEnd = Math.min(23 * 60 + 55, candStart + 25);
-        if (!roomUnavailable(allSessions, demoLab.name, dateWib, fmt(candStart), fmt(candEnd))) {
+        if (candEnd > candStart && !roomUnavailable(allSessions, dateWib, fmt(candStart), fmt(candEnd), demoLab.name)) {
           startMin = candStart;
           endMin = candEnd;
+          foundFreeSlot = true;
           break;
         }
+      }
+      if (!foundFreeSlot) {
+        throw new Error('Tidak ada slot WIB kosong tersisa hari ini di Lab Demo. Tutup salah satu sesi demo lama terlebih dahulu.');
       }
       const newId = await createSession({
         classId: demoLab.id,

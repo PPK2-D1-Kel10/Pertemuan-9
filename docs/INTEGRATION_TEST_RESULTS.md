@@ -1,45 +1,28 @@
-# Integration & Regression Test Results
+# Integration, 3-Role UI E2E, & UI/UX Audit Results
 
-Tanggal Eksekusi: 7–8 Desember 2026
-Target Uji Live:
-- Shared Web: `https://praktiku-p9-kel10.web.app`
-- Backend HTTPS: `https://berelax.alwaysdata.net`
-- Firebase Cloud: `zerovaapp` (`/pertemuan9Data/app`)
+Tanggal: 8 Desember 2026 | Web: `https://praktiku-p9-kel10.web.app` | Backend: `https://berelax.alwaysdata.net`
 
-## 1. Static Analysis & Unit / Domain Tests
+## 1. Static Analysis & Unit Tests
+- `npx tsc --noEmit`: **PASS** (0 errors)
+- `npx eslint src`: **PASS** (0 errors)
+- `npm run test:p9:unit`: **9/9 PASS** (grace period, Rupiah integer, WIB day/week/month, 3 CSV templates, CSV parser/edit/duplicate, Midtrans SHA-512 & monotonic non-downgrade)
+- `npm run test:gps`: **7/7 PASS** | `npm run test:booking`: **PASS**
 
-| Test Suite | Command | Result | Detail |
-|---|---|---|---|
-| TypeScript Check | `npx tsc --noEmit` | **PASS** | 0 errors |
-| ESLint Check | `npx eslint src` | **PASS** | 0 errors |
-| P9 Domain Unit Tests | `npm run test:p9:unit` | **PASS** | 9/9 passed (fine validator, grace period, demo isolation, webhook signature) |
-| GPS Location Validation | `npm run test:gps` | **PASS** | 7/7 passed (Haversine radius, accuracy limit, edge cases) |
-| Booking / Schedule Conflict | `npm run test:booking` | **PASS** | Passed |
-| Expo Web Static Export | `npx expo export --platform web` | **PASS** | 20 static routes exported cleanly & deployed to `praktiku-p9-kel10.web.app` |
+## 2. Complete UI/UX Audit Across 3 Roles (Desktop 1280px & Mobile 390px)
+Diperiksa pada **19 rute live** (Aslab: `/home`, `/labs`, `/distribution`, `/finance`, `/notifications`, `/profile`; Asprak: `/home`, `/schedule`, `/history`, `/leave`, `/notifications`, `/profile`; Praktikan: `/home`, `/schedule`, `/history`, `/leave`, `/bills`, `/notifications`, `/profile`):
+- **Desktop Overflow (`1280px`)**: **0 / 19** (`1280/1280` di seluruh halaman)
+- **Mobile Overflow (`390px`)**: **0 / 19** (`390/390` di seluruh halaman)
+- **`Missing or insufficient permissions` Banner**: **0 / 19**
+- **Angka `NaN` / Broken Metric**: **0 / 19**
+- **Catatan Teknis Jujur**: Pada hard reload rute statis Expo Router (`output: "static"`), React 19 mencatat hydration mismatch minor (`Minified React error #418`) saat transisi state SSR unauthenticated → Firebase Auth client, tanpa memengaruhi tampilan, layout, atau navigasi SPA.
 
-## 2. Live Backend Runtime Health Check (`GET /health`)
+## 3. Live 3-Role Cross-Role UI Tests (Melalui Tombol & Form Aktual)
+- **Aslab Dashboard Filters**: Klik `Hari Ini`, `Minggu Ini`, `Bulan Ini` → **PASS** (`fDay: true`, `fWeek: true`, `fMonth: true`).
+- **Aslab 3 Bulk Insert Panels**: `Bulk Insert 1` (`/labs`), `Bulk Insert 2` & `Bulk Insert 3` (`/distribution`) → **PASS** (`hasBulk1: true`, `hasBulk2: true`, `hasBulk3: true`).
+- **Asprak 1-Klik Demo WIB → Praktikan Notifikasi Real-Time**: Klik `Buat & Buka Sesi Demo Sekarang (WIB)` → otomatis menghindari slot `04:02–06:02 WIB` & membuat `Sesi Demo Anywhere (06:14 WIB)` → Praktikan `/notifications` sinkron **tanpa reload** dalam **`9740ms`** (**PASS**).
+- **Praktikan UI Check-In → Asprak Rekap Real-Time → Tutup Sesi**: Praktikan klik `Catat Presensi Demo (Bebas Lokasi)` (`checkInClicked: true`) → Asprak `/history` sinkron `"Praktikan Demo PPK"` **tanpa reload** (`asprakRecapSynced: true`) → Asprak klik `Tutup Presensi` di `/detail` (`sessionClosedUI: true`) → **PASS**.
+- **Isolated API + Browser Regression (`REG-001` & `REG-002`)**: `REG-001` **PASS** (`8141ms`, `recipients=2`), `REG-002` **PASS** (`2264ms`, `historyUI=true`, `detailUI=true`).
 
-- Status: **PASS** (`HTTP 200`)
-- `firebaseReady: true` (`zerovaapp`, `service_account_file`)
-- `fcmAdminReady: true`
-- `locationValidationReady: true`
-- `geminiConnected: true` (`model: gemini-3.5-flash-lite`, `geminiMode: gemini_live`)
-- `midtransConnected: true` (`midtransEnv: sandbox`, `webhookConfigured: true`)
-- `runtimeFeatures`: `{ demoAnywhereImmutable: true, midtransAuthoritativeSignature: true }`
-- `uptime`: `1.56s` (mengonfirmasi proses worker alwaysdata sudah me-load modul `aslabOperations.cjs` dan `geminiClassifierP9.cjs` terbaru).
-
-## 3. Live Isolated Cross-Role Browser Regression (`REG-001` & `REG-002`)
-
-Dijalankan menggunakan 2 profil Chrome headless terpisah (Asprak & Praktikan) terhadap produksi `https://praktiku-p9-kel10.web.app` + `https://berelax.alwaysdata.net`, dengan pembersihan dokumen uji otomatis setelah selesai.
-
-| Test ID | Skenario Uji | Hasil | Metrik Terukur |
-|---|---|---|---|
-| **REG-001 (P0-01)** | Asprak membuat sesi Demo baru & memicu `POST /api/notifications/event`; Praktikan membuka `/notifications` tanpa reload | **PASS** | `apiStatus=200`, `recipients=2`, `uiSynced=true`, waktu sinkronisasi real-time: **`8141ms`** |
-| **REG-002 (P0-02)** | Praktikan melakukan check-in Demo (`POST /api/attendance/check-in`); Asprak membuka `/history` (tanpa reload) dan `/detail?id=...` | **PASS** | `checkInStatus=201`, `historyUI=true` dalam **`2264ms`**, `detailUI=true` menampilkan `"Praktikan Demo PPK"` & `"1 Hadir"`, `0` error `permission-denied` |
-
-## 4. Cakupan Pengujian Fisik (Jujur & Transparan)
-
-| Skenario | Status | Keterangan |
-|---|---|---|
-| Push Notification FCM muncul di status bar HP Android fisik (APK V5) | **NOT RUN** | Backend `fcmAdminReady: true` & Notification Center Web PASS; penerimaan push pada perangkat Android fisik belum dapat diverifikasi dari lingkungan server dan wajib diuji langsung di HP sebelum demo. |
-| Presensi GPS fisik di lokasi Gedung Informatika FSM Undip | **NOT RUN** | Logika validasi GPS 7/7 PASS dan Mode Demo Anywhere PASS; pengujian sensor GPS perangkat fisik di lokasi kampus perlu dilakukan langsung di HP jika mendemokan sesi reguler. |
+## 4. Pengujian Fisik Perangkat (Jujur: NOT RUN)
+- Push notification FCM muncul pada notification tray HP Android fisik (APK V5): **NOT RUN**.
+- Validasi sensor GPS fisik pada sesi reguler di lokasi Departemen Informatika FSM Undip: **NOT RUN**.

@@ -1,52 +1,41 @@
-# Panduan Demo Final PraktiKu — Besok (Kelompok 10)
+# Panduan Demo Final PraktiKu — Hari Ini (8 Desember 2026 WIB)
 
-## 1. Tautan & Infrastruktur Live (Biaya Rp0)
-- **Shared Web (Rekomendasi Utama untuk 3 Role di Laptop/Browser)**: `https://praktiku-p9-kel10.web.app`
-- **Backend HTTPS**: `https://berelax.alwaysdata.net` (`GET /health` untuk cek cepat sebelum presentasi)
-- **Android APK V5 (Opsional untuk Role Praktikan di HP)**: `https://expo.dev/artifacts/eas/XBGc18p15qpeN5zTRn1QJrwNuYxqKRCuMMqXQrCi-1U.apk`
-  > **Catatan Penting**: Gunakan **Shared Web** untuk **Asprak** dan **Aslab** saat demo besok karena seluruh perbaikan UI terbaru (`/history` real-time, `/detail` daftar hadir, dan tombol 1-klik Demo WIB) sudah live di Shared Web. APK V5 tetap kompatibel dan aman dipakai untuk peran **Praktikan** di HP Android.
+## 1. Tautan & Akun Demo (Biaya Rp0)
+- **Shared Web Utama (3 Role)**: `https://praktiku-p9-kel10.web.app`
+- **Backend Health (Warm-up 2 menit sebelum maju)**: `https://berelax.alwaysdata.net/health`
+- **Android APK V5 (Opsional untuk Praktikan di HP)**: `https://expo.dev/artifacts/eas/XBGc18p15qpeN5zTRn1QJrwNuYxqKRCuMMqXQrCi-1U.apk`
+- **3 Akun Demo** *(password di `.demo-credentials.local` — buka di 3 profil browser/Incognito terpisah)*:
+  - Aslab: `aslab.demo@praktiku.undip.ac.id`
+  - Asprak: `asisten.demo@praktiku.undip.ac.id`
+  - Praktikan: `praktikan.demo@praktiku.undip.ac.id`
 
-## 2. Akun Demo Resmi (Password di `.demo-credentials.local` — Jangan Dibagikan ke Publik)
-1. **Aslab**: `aslab.demo@praktiku.undip.ac.id`
-2. **Asprak**: `asisten.demo@praktiku.undip.ac.id`
-3. **Praktikan**: `praktikan.demo@praktiku.undip.ac.id`
+## 2. Data Demo Siap Pakai Hari Ini (`2026-12-08` WIB)
+Seluruh data berikut sudah aktif di Firestore Cloud (`zerovaapp` `/pertemuan9Data/app`) tanpa menghapus histori lama:
+1. **`demo_ontime_20261208`** — *Demo Final — Presensi Tepat Waktu (Anywhere)* (`open`, `18:00–20:00 WIB`).
+2. **`demo_late_20261208`** — *Demo Final — Simulasi Keterlambatan & Denda* (`open`, sudah lewat grace period → otomatis menghasilkan status `Terlambat` + tagihan denda Rp5.000).
+3. **`demo_leave_20261208`** — *Demo Final — Pengajuan Izin & Gemini AI* (`scheduled`, `20:30–22:00 WIB`, bersih tanpa izin sebelumnya).
+4. **`bill_demo_sandbox_20261208`** — Tagihan denda Midtrans Sandbox `unpaid` (Rp5.000) siap dibayar langsung.
+5. **Membership Aktif 3 Role**: `lab_demo_anywhere`, `lab_ppk_cloud_a` (FSM Undip), `lab_ppk_cloud_b` (FSM Undip).
 
-> Buka 3 jendela/profil browser terpisah (mis. Chrome Normal = Aslab, Chrome Profil 2 = Asprak, Incognito / HP = Praktikan) agar sesi Firebase Auth tidak saling menimpa.
+## 3. Langkah Klik Singkat Saat Presentasi (6–8 Menit)
+1. **Aslab — Lab FSM Undip, Filter Dashboard, & 3 Bulk CSV (1 mnt)**:
+   - Di `/home`, klik filter **`Hari Ini`** → **`Minggu Ini`** → **`Bulan Ini`**.
+   - Buka `/labs` (tunjukkan peta standar/satelit FSM Undip & **Bulk Insert 1 Laboratorium**), lalu `/distribution` (tunjukkan **Bulk Insert 2 Praktikan** & **Bulk Insert 3 Asprak**).
+2. **Asprak + Praktikan — Buat Sesi 1-Klik & Notifikasi Real-Time (1,5 mnt)**:
+   - Di browser **Praktikan**, buka `/notifications` terlebih dahulu (jangan refresh).
+   - Di browser **Asprak**, buka `/schedule` → klik **`Buat & Buka Sesi Demo Sekarang (WIB)`**.
+   - Tunjukkan notifikasi sesi baru langsung muncul di **Praktikan** tanpa reload + unread badge bertambah → klik notifikasi untuk uji **mark as read & deep link**.
+3. **Praktikan + Asprak — Presensi Demo Anywhere & Rekap Real-Time (1,5 mnt)**:
+   - Di browser **Asprak**, buka `/history` (filter **Mode Demo**).
+   - Di browser **Praktikan**, buka sesi Demo → klik **`Catat Presensi Demo (Bebas Lokasi)`** → tunjukkan anti-presensi ganda saat dicoba ulang.
+   - Tunjukkan nama **`Praktikan Demo PPK`** & counter **`1 Hadir`** langsung muncul di `/history` dan `/detail` **Asprak** tanpa refresh → klik **`Tutup Presensi`** di `/detail`.
+4. **Praktikan + Asprak — Izin & Gemini AI (1,5 mnt)**:
+   - Di **Praktikan** `/leave`, pilih sesi **`Demo Final — Pengajuan Izin & Gemini AI`** → kirim alasan sakit → tunjukkan hasil klasifikasi **Gemini AI**.
+   - Di **Asprak** `/leave`, klik **`Terima Izin`** → status di Praktikan langsung berubah `Disetujui`.
+5. **Praktikan + Aslab — Keterlambatan & Pembayaran Midtrans Sandbox (1,5 mnt)**:
+   - Di **Praktikan** `/bills`, buka tagihan **`bill_demo_sandbox_20261208`** (Rp5.000) → klik **`Bayar via Midtrans Sandbox`** → selesaikan di Snap Sandbox Simulator.
+   - Tunjukkan notifikasi status pembayaran (`pending` → `success`) & status tagihan **`Lunas`** tanpa mengubah status `Terlambat` presensi, serta rekap keuangan di **Aslab** `/finance`.
 
-## 3. Urutan Demo Langsung (Estimasi 6–8 Menit)
-
-### Langkah 1 — Aslab: Manajemen Lab & Lokasi FSM Undip (1 Menit)
-1. Login sebagai **Aslab** di `https://praktiku-p9-kel10.web.app`.
-2. Buka menu **Laboratorium** (`/labs`): tunjukkan lab reguler berada di **Departemen Informatika FSM Undip, Tembalang** (peta standar & satelit + radius) serta keberadaan **Lab Demo — Anywhere**.
-3. Buka menu **Distribusi** (`/distribution`): tunjukkan pembagian praktikan aktif dan perlindungan agar transfer lab reguler tidak mengganggu Lab Demo.
-
-### Langkah 2 — Asprak: Buat & Buka Sesi Demo 1-Klik WIB + Notifikasi Real-Time (1,5 Menit)
-1. Di browser **Praktikan**, buka menu **Notifikasi** (`/notifications`) terlebih dahulu (biarkan terbuka untuk membuktikan real-time tanpa refresh).
-2. Di browser **Asprak**, buka menu **Jadwal / Sesi** (`/schedule`).
-3. Klik tombol **"Buat & Buka Sesi Demo Sekarang (WIB)"**.
-4. Tunjukkan ke dosen bahwa dalam beberapa detik, **Notifikasi sesi baru muncul real-time di browser Praktikan tanpa reload**.
-
-### Langkah 3 — Praktikan: Presensi Demo Anywhere + Rekap Real-Time Asprak (1,5 Menit)
-1. Di browser **Asprak**, buka menu **Rekap Kehadiran** (`/history`) (filter **Mode Demo** atau **Semua**).
-2. Di browser **Praktikan**, buka sesi Demo yang baru dibuat → klik **Presensi Sekarang**.
-3. Tunjukkan check-in berhasil (`Hadir` / `Demo Anywhere`), coba klik presensi ulang untuk membuktikan **anti-presensi ganda ditolak**.
-4. Tunjukkan pada browser **Asprak** (`/history` dan klik masuk ke `/detail`) bahwa nama **"Praktikan Demo PPK"**, NIM, jam hadir, dan counter **`1 Hadir`** langsung muncul real-time tanpa reload.
-
-### Langkah 4 — Pengajuan Izin & Klasifikasi Gemini AI (1,5 Menit)
-1. Di browser **Praktikan**, buka menu **Izin** (`/leave`) → ajukan izin pada salah satu sesi dengan alasan jelas (mis. sakit dengan surat dokter).
-2. Tunjukkan badge klasifikasi **Gemini AI** otomatis memproses kategori/rekomendasi alasan izin.
-3. Di browser **Asprak**, buka `/leave` → klik **Terima Izin** → tunjukkan status di Praktikan langsung berubah `Disetujui`.
-
-### Langkah 5 — Keterlambatan, Denda, & Pembayaran Midtrans Sandbox (1,5 Menit)
-1. Di browser **Praktikan**, buka menu **Tagihan / Denda** (`/bills`) → pilih tagihan denda → klik **Bayar via Midtrans Sandbox**.
-2. Selesaikan simulasi pembayaran di Snap Sandbox (mis. Virtual Account / QRIS Simulator Midtrans Sandbox).
-3. Tunjukkan status tagihan berubah **`Lunas`** setelah webhook terverifikasi, sementara status keterlambatan presensi tetap tercatat akurat.
-
-## 4. Fallback Plan Saat Demo
-- **Cold-start alwaysdata (2–4 detik pertama)**: Kunjungi `https://berelax.alwaysdata.net/health` 2 menit sebelum maju presentasi agar worker Node.js dalam keadaan warm.
-- **Kuota Gemini Free Tier sementara padat**: Sistem sudah memiliki 3-model fallback; jika seluruh kuota gratis limit, status berubah `Gagal Analisis` secara bersih (tidak stuck) dan Asprak tetap dapat menyetujui/menolak izin secara manual.
-- **Jaringan kampus ketat terhadap FCM Web**: Notification Center in-app (`/notifications`) tetap berjalan 100% real-time melalui Firestore listener tanpa bergantung pada push browser.
-
-## 5. Catatan Sinkronisasi Laporan (`Laporan_Tubes/`)
-- File Word laporan gabungan final (`Laporan_Tubes/FINAL_BAGIAN_4/Laporan_Tubes_PPK_Kelompok_10_Gabungan_Final.docx`) **tidak ditimpa**.
-- Jika kelompok ingin menambahkan catatan stabilisasi terakhir ke Bab Pengujian sebelum pengumpulan final, cukup rujuk angka `REG-001` (`8141ms`) dan `REG-002` (`2264ms`) dari `docs/INTEGRATION_TEST_RESULTS.md`.
+## 4. Catatan untuk Laporan & Presentasi
+- File laporan Word kelompok (`Laporan_Tubes/FINAL_BAGIAN_4/Laporan_Tubes_PPK_Kelompok_10_Gabungan_Final.docx`) **tidak ditimpa**.
+- Poin tambahan untuk slide presentasi: perbaikan P0-01 (isolasi transfer lab reguler/demo + await event notifikasi), P0-02 (query Firestore berbasis `labId` tanpa melonggarkan Rules), P1-03 (notifikasi `payment_pending`/`success`/`failed`), dan bukti audit 19 rute desktop/mobile (`0` overflow).

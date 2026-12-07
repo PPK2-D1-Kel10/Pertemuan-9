@@ -178,7 +178,7 @@ export async function createSession(data: {
     [labCheck.labName]
   );
 
-  void emitBusinessNotificationEvent({
+  await emitBusinessNotificationEvent({
     eventType: 'session_created',
     sessionId: sessionRef.id,
     labId: data.labId,
